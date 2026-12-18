@@ -1,4 +1,9 @@
+"use client";
+
+import { useState } from "react";
 import { DashboardResponse } from "@/lib/api";
+import { profileIconUrl } from "@/lib/ddragon";
+import { regionLabel } from "@/lib/regions";
 import { pickSoloFlex } from "@/lib/ranks";
 import { RankBadge } from "./RankBadge";
 import { DataSourceBadge } from "./DataSourceBadge";
@@ -20,35 +25,64 @@ export function PlayerStrip({
   loading,
 }: Props) {
   const { solo, flex } = pickSoloFlex(data.rank ?? []);
+  const [iconOk, setIconOk] = useState(true);
+  const iconSrc =
+    data.meta.profileIconUrl ||
+    (data.meta.profileIconId != null
+      ? profileIconUrl(data.meta.profileIconId)
+      : profileIconUrl(29));
+  const level = data.meta.summonerLevel ?? "—";
+  const summary =
+    data.meta.briefSummary ||
+    `${data.meta.matchCount} partidas · parche ${data.meta.patchVersion}`;
 
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-semibold text-[var(--text)]">
-            {data.meta.riotId}
-          </h1>
-          <span className="rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-[var(--muted)]">
-            {data.meta.region}
-          </span>
-          <span className="rounded border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-2 py-0.5 text-xs font-medium tabular text-[var(--accent)]">
-            Patch {data.meta.patchVersion}
-          </span>
-          <span className="text-xs tabular text-[var(--muted)]">
-            {data.meta.matchCount} partidas
+    <div className="flex flex-col gap-4 rounded-md border border-[var(--border)] bg-[var(--surface)] p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5">
+      <div className="flex min-w-0 gap-3 sm:gap-4">
+        <div className="relative shrink-0">
+          {iconOk ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={iconSrc}
+              alt=""
+              width={56}
+              height={56}
+              className="h-14 w-14 rounded-md bg-[var(--bg)] object-cover"
+              onError={() => setIconOk(false)}
+            />
+          ) : (
+            <div className="flex h-14 w-14 items-center justify-center rounded-md bg-[var(--bg)] text-xs text-[var(--muted)]">
+              ID
+            </div>
+          )}
+          <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 text-[10px] font-medium tabular text-[var(--text)]">
+            {level}
           </span>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <RankBadge entry={solo} queueFallbackLabel="Solo/Duo" />
-          <RankBadge entry={flex} queueFallbackLabel="Flex" />
+        <div className="min-w-0 space-y-2">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <h1 className="truncate text-xl font-semibold text-[var(--text)]">
+              {data.meta.riotId}
+            </h1>
+            <span className="text-sm text-[var(--muted)]">
+              {regionLabel(data.meta.region)}
+            </span>
+            <span className="rounded border border-[var(--accent)]/25 bg-[var(--accent)]/10 px-1.5 py-0.5 text-[11px] font-medium tabular text-[var(--accent)]">
+              Parche {data.meta.patchVersion}
+            </span>
+          </div>
+          <p className="text-sm text-[var(--muted)]">{summary}</p>
+          <div className="flex flex-wrap gap-2">
+            <RankBadge entry={solo} queueFallbackLabel="Solo/Duo" />
+            <RankBadge entry={flex} queueFallbackLabel="Flex" />
+          </div>
+          <DataSourceBadge
+            usingMockData={
+              data.meta.usingMockData || data.meta.dataSource === "mock"
+            }
+          />
         </div>
-
-        <DataSourceBadge
-          usingMockData={
-            data.meta.usingMockData || data.meta.dataSource === "mock"
-          }
-        />
       </div>
 
       <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
@@ -56,7 +90,7 @@ export function PlayerStrip({
           type="button"
           onClick={onRefresh}
           disabled={cooling || loading}
-          className="h-9 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
+          className="h-9 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
         >
           {cooling ? `Actualizar (${coolLeft}s)` : "Actualizar"}
         </button>

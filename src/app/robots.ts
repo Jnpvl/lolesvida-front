@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 
 const site =
   process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
-  "http://127.0.0.1:5173";
+  "http://127.0.0.1:5180";
 
 export default function robots(): MetadataRoute.Robots {
   return {

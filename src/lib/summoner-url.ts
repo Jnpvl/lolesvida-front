@@ -35,6 +35,6 @@ export function absoluteSummonerUrl(region: string, riotId: string): string {
     (typeof window !== "undefined"
       ? window.location.origin
       : process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "")) ||
-    "http://127.0.0.1:5173";
+    "http://127.0.0.1:5180";
   return `${base}${buildSummonerPath(region, riotId)}`;
 }

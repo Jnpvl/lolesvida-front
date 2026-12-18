@@ -11,7 +11,7 @@ export function DataSourceBadge({ usingMockData }: Props) {
           Mock
         </span>
         <span className="text-[var(--muted)]">
-          Sin RIOT_API_KEY — datos de demostración.
+          Datos de demostración (mock). Conecta la API cuando esté lista.
         </span>
       </p>
     );

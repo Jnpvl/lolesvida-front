@@ -9,26 +9,36 @@ export function ChallengesSection({ challenges }: Props) {
     <section>
       <h2 className="text-lg font-semibold text-[var(--text)]">Retos</h2>
       <p className="mt-1 text-sm text-[var(--muted)]">
-        Oficiales de Riot + retos propios enfocados en ganar y jugar bien.
+        Oficiales de Riot + retos propios enfocados en ganar.
       </p>
 
-      <div className="mt-5 rounded-md border border-[var(--border)] bg-[var(--bg)] px-4 py-3">
+      <div className="mt-5 rounded-md border border-[var(--border)] bg-[var(--bg)] px-4 py-4">
         <p className="text-xs uppercase tracking-wide text-[var(--muted)]">
-          Oficiales
+          Oficiales Riot
         </p>
-        <p className="mt-1 font-medium text-[var(--text)]">
-          {official.title ?? "Sin título"} · {official.totalLevel ?? "—"}
+        <p className="mt-1 text-lg font-semibold text-[var(--text)]">
+          {official.totalLevel ?? "—"}
+          {official.totalPoints != null && (
+            <span className="ml-2 text-base font-medium tabular text-[var(--muted)]">
+              {official.totalPoints.toLocaleString("es-MX")} pts
+            </span>
+          )}
         </p>
+        {official.title && (
+          <p className="mt-0.5 text-sm text-[var(--muted)]">{official.title}</p>
+        )}
         {official.closestToNextTier.length === 0 ? (
-          <p className="mt-2 text-sm text-[var(--muted)]">
+          <p className="mt-3 text-sm text-[var(--muted)]">
             Sin progreso oficial disponible.
           </p>
         ) : (
-          <ul className="mt-2 space-y-1 text-sm text-[var(--muted)]">
+          <ul className="mt-3 space-y-2 text-sm text-[var(--muted)]">
             {official.closestToNextTier.map((c) => (
               <li key={c.challengeId}>
-                #{c.challengeId} · {c.level} · p
-                <span className="tabular">{c.percentile}</span>
+                <span className="font-medium text-[var(--text)]">{c.level}</span>
+                {" · "}
+                p<span className="tabular">{c.percentile}</span>
+                {c.note ? ` — ${c.note}` : null}
               </li>
             ))}
           </ul>
@@ -36,7 +46,7 @@ export function ChallengesSection({ challenges }: Props) {
       </div>
 
       <h3 className="mt-6 text-sm font-medium text-[var(--text)]">
-        Retos de la app
+        Retos de la app (ganar)
       </h3>
       {app.length === 0 ? (
         <p className="mt-2 text-sm text-[var(--muted)]">Sin retos sembrados.</p>
@@ -61,7 +71,7 @@ export function ChallengesSection({ challenges }: Props) {
               <div className="mt-2 h-1 overflow-hidden rounded bg-[var(--border)]">
                 <div
                   className="h-full bg-[var(--accent)]"
-                  style={{ width: `${c.percent}%` }}
+                  style={{ width: `${Math.min(100, c.percent)}%` }}
                 />
               </div>
               <p className="mt-1 text-xs tabular text-[var(--muted)]">

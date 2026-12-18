@@ -1,13 +1,14 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { REGIONS } from "@/lib/api";
+import { SEARCH_REGIONS } from "@/lib/regions";
 import {
   clearRecentSearches,
   loadRecentSearches,
   RecentSearch,
   saveRecentSearch,
 } from "@/lib/recent-searches";
+import { DEMO_PROFILES } from "@/lib/mock-dashboard";
 
 type Props = {
   onSearch: (riotId: string, region: string) => void;
@@ -15,6 +16,7 @@ type Props = {
   compact?: boolean;
   initialRiotId?: string;
   initialRegion?: string;
+  showDemos?: boolean;
 };
 
 export function DashboardSearch({
@@ -22,7 +24,8 @@ export function DashboardSearch({
   loading,
   compact,
   initialRiotId = "",
-  initialRegion = "na1",
+  initialRegion = "la1",
+  showDemos = false,
 }: Props) {
   const [riotId, setRiotId] = useState(initialRiotId);
   const [region, setRegion] = useState(initialRegion);
@@ -55,7 +58,7 @@ export function DashboardSearch({
   }
 
   return (
-    <div className={compact ? "w-full" : "space-y-2"}>
+    <div className={compact ? "w-full" : "space-y-3"}>
       <form
         onSubmit={submit}
         className="flex w-full flex-col gap-2 sm:flex-row sm:items-center"
@@ -66,17 +69,19 @@ export function DashboardSearch({
           placeholder="Nombre#TAG"
           autoComplete="off"
           spellCheck={false}
+          aria-label="Riot ID"
           className="h-10 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none ring-[var(--accent)] placeholder:text-[var(--muted)] focus:ring-2"
           required
         />
         <select
           value={region}
           onChange={(e) => setRegion(e.target.value)}
-          className="h-10 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)] outline-none focus:ring-2 focus:ring-[var(--accent)] sm:w-28"
+          aria-label="Región"
+          className="h-10 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)] outline-none focus:ring-2 focus:ring-[var(--accent)] sm:w-24"
         >
-          {REGIONS.map((r) => (
-            <option key={r} value={r}>
-              {r.toUpperCase()}
+          {SEARCH_REGIONS.map((r) => (
+            <option key={r.value} value={r.value}>
+              {r.label}
             </option>
           ))}
         </select>
@@ -89,8 +94,28 @@ export function DashboardSearch({
         </button>
       </form>
       {hint && <p className="text-xs text-[var(--bad)]">{hint}</p>}
+      {showDemos && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-[var(--muted)]">Demos</span>
+          {DEMO_PROFILES.map((p) => (
+            <button
+              key={`${p.riotId}-${p.region}`}
+              type="button"
+              disabled={loading}
+              onClick={() => {
+                setRiotId(p.riotId);
+                setRegion(p.region);
+                runSearch(p.riotId, p.region);
+              }}
+              className="rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
+            >
+              {p.blurb}
+            </button>
+          ))}
+        </div>
+      )}
       {!compact && recent.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-[var(--muted)]">Recientes</span>
           {recent.slice(0, 5).map((item) => (
             <button
@@ -104,10 +129,7 @@ export function DashboardSearch({
               }}
               className="rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
             >
-              {item.riotId}{" "}
-              <span className="text-[var(--muted)]">
-                {item.region.toUpperCase()}
-              </span>
+              {item.riotId}
             </button>
           ))}
           <button

@@ -1,47 +1,46 @@
-# RiftLedger frontend
+# lolesvida-front
 
-Next.js App Router UI for the RiftLedger MVP. Talks to Nest (`lolesvida-api`) via **`NEXT_PUBLIC_API_URL` only** — no hardcoded API host in application code.
+Next.js App Router UI for **lolesvida** — post-game League of Legends analysis (pool real, tilt/sesiones, retos, impacto de parche). LoLNexus-minimal light/dark UI.
 
-## Connect to `lolesvida-api`
+Talks to Nest (`lolesvida-api`) via **`NEXT_PUBLIC_API_URL`**. If unset or the API is unreachable, the app **auto-falls back to realistic mock data** (no broken error wall).
 
-1. Start the API (`backend/`, port **3001**) with CORS allowing this UI:
-
-```bash
-# backend/.env
-CORS_ORIGINS=http://127.0.0.1:5173,http://localhost:5173
-```
-
-2. Point the UI at the API:
-
-```bash
-cp .env.example .env.local
-# NEXT_PUBLIC_API_URL=http://127.0.0.1:3001
-```
-
-3. Run the UI:
+## Quick start
 
 ```bash
 npm install
-npx next dev --turbopack -H 127.0.0.1 -p 5173
+cp .env.example .env.local
+npm run dev
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173).
+Open [http://127.0.0.1:5182](http://127.0.0.1:5182) (high port — Cursor steals low localhost ports).
+
+Default profile: **lolesvida#0000** · LAN (`la1`).
 
 | Env | Purpose |
 |-----|---------|
-| `NEXT_PUBLIC_API_URL` | Nest base URL (no trailing slash). **Required.** |
+| `NEXT_PUBLIC_API_URL` | Nest base URL (no trailing slash). Empty → mock-only. |
+| `NEXT_PUBLIC_SITE_URL` | Canonical origin for OG / robots / sitemap |
+| `NEXT_PUBLIC_ADS_ENABLED` | Ad placeholders (default `false`) |
 | `RIOT_TXT_TOKEN` | Optional token for `GET /riot.txt` |
+
+## Connect to `lolesvida-api`
+
+```bash
+# backend/.env
+CORS_ORIGINS=http://127.0.0.1:5182,http://localhost:5182
+
+# frontend/.env.local
+NEXT_PUBLIC_API_URL=http://127.0.0.1:3001
+```
 
 ## Compliance
 
 | Path | Behavior |
 |------|----------|
 | `/riot.txt` | Returns `RIOT_TXT_TOKEN` as `text/plain`, or **404** if unset |
-| `/terms` | Terms of Service (post-game only; no MMR/ELO / Arena augments) |
-| `/privacy` | Privacy Policy (PostgreSQL cache; Riot + Data Dragon) |
+| `/terms` | Terms of Service (post-game only) |
+| `/privacy` | Privacy Policy |
 | Footer | Official Riot disclaimer + Legal Jibber Jabber link |
-
-Do not register a domain/app in the Riot Developer Portal without Juan Pablo's OK.
 
 ## Policy surface
 

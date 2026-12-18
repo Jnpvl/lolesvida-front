@@ -1,11 +1,8 @@
-/** Set via `.env.local` → `NEXT_PUBLIC_API_URL` (see `.env.example`). No hardcoded host. */
-const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
+import { buildMockDashboard } from "./mock-dashboard";
+import { normalizeRegion } from "./regions";
 
-if (!API_URL && typeof window !== "undefined") {
-  console.error(
-    "NEXT_PUBLIC_API_URL is not set. Copy frontend/.env.example to .env.local.",
-  );
-}
+/** Set via `.env.local` → `NEXT_PUBLIC_API_URL`. Empty → mock-only mode. */
+const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
 
 export type DashboardResponse = {
   meta: {
@@ -15,12 +12,17 @@ export type DashboardResponse = {
     usingMockData: boolean;
     dataSource?: "riot" | "mock";
     patchVersion: string;
+    dataDragonVersion?: string;
     matchCount: number;
     lastSync: string;
     lastUpdatedAt?: string | null;
     nextRefreshAt?: string;
     refreshCooldownSeconds?: number;
     refreshAvailable?: boolean;
+    profileIconId?: number;
+    profileIconUrl?: string;
+    summonerLevel?: number;
+    briefSummary?: string;
   };
   rank: Array<{
     queueType: string;
@@ -121,6 +123,7 @@ export type ChampRow = {
   wins: number;
   winrate: number;
   kda: number;
+  csPerMin?: number;
   queues: Record<string, number>;
   primaryQueue: string;
   mapFocus: string;
@@ -165,37 +168,37 @@ export function friendlyApiError(err: unknown): {
     switch (err.code) {
       case "riot_not_found":
         return {
-          title: "Player not found",
+          title: "Jugador no encontrado",
           detail:
-            "Check the Riot ID spelling (Name#TAG) and region. Tags are case-sensitive.",
+            "Revisa el Riot ID (Nombre#TAG) y la región. El tag distingue mayúsculas.",
           code: err.code,
         };
       case "riot_unauthorized":
       case "riot_forbidden":
         return {
-          title: "Riot API key issue",
+          title: "Problema con la API key de Riot",
           detail:
-            "The backend Riot API key is missing, forbidden, or expired. Update RIOT_API_KEY in backend/.env.",
+            "La clave del backend falta, está prohibida o expiró. Actualiza RIOT_API_KEY.",
           code: err.code,
         };
       case "riot_rate_limited":
         return {
-          title: "Rate limited by Riot",
+          title: "Límite de Riot",
           detail: err.retryAfterSeconds
-            ? `Too many requests. Try again in about ${err.retryAfterSeconds}s.`
-            : "Too many requests. Wait a moment and try again.",
+            ? `Demasiadas peticiones. Reintenta en ~${err.retryAfterSeconds}s.`
+            : "Demasiadas peticiones. Espera un momento.",
           code: err.code,
         };
       case "invalid_riot_id":
         return {
-          title: "Invalid Riot ID",
-          detail: "Use the format Name#TAG (include the # and tag).",
+          title: "Riot ID inválido",
+          detail: "Usa el formato Nombre#TAG (incluye # y tag).",
           code: err.code,
         };
       case "invalid_region":
         return {
-          title: "Region required",
-          detail: "Pick a platform region such as na1, euw1, or lan1/la1.",
+          title: "Región requerida",
+          detail: "Elige LAN, LAS, NA, EUW, BR o KR.",
           code: err.code,
         };
       default:
@@ -203,40 +206,27 @@ export function friendlyApiError(err: unknown): {
     }
     if (err.status === 404) {
       return {
-        title: "Not found",
-        detail: err.message || "Nothing matched that Riot ID and region.",
+        title: "No encontrado",
+        detail: err.message || "Nada coincidió con ese Riot ID y región.",
         code: err.code,
       };
     }
     if (err.status === 429) {
       return {
-        title: "Rate limited",
-        detail: err.message || "Slow down and retry shortly.",
-        code: err.code,
-      };
-    }
-    if (err.status === 401 || err.status === 403) {
-      return {
-        title: "API key expired or forbidden",
-        detail: err.message || "Check RIOT_API_KEY on the backend.",
+        title: "Límite de peticiones",
+        detail: err.message || "Espera un momento e inténtalo de nuevo.",
         code: err.code,
       };
     }
     return {
-      title: `Request failed (${err.status})`,
+      title: `Error (${err.status})`,
       detail: err.message,
       code: err.code,
     };
   }
-  if (err instanceof TypeError) {
-    return {
-      title: "Backend unreachable",
-      detail: `Could not reach ${API_URL}. Is the Nest API running?`,
-    };
-  }
   return {
-    title: "Something went wrong",
-    detail: err instanceof Error ? err.message : "Unknown error",
+    title: "Algo salió mal",
+    detail: err instanceof Error ? err.message : "Error desconocido",
   };
 }
 
@@ -262,22 +252,33 @@ async function parseApiResponse<T>(res: Response): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/**
+ * Prefer live API when `NEXT_PUBLIC_API_URL` is set.
+ * On network/5xx failure (or missing URL), return realistic mock data — no hard crash.
+ */
 export async function fetchDashboard(
   riotId: string,
   region: string,
 ): Promise<DashboardResponse> {
-  const params = new URLSearchParams({ riotId, region });
-  let res: Response;
+  const platform = normalizeRegion(region);
+  const id = riotId.trim();
+
+  if (!API_URL) {
+    return buildMockDashboard(id, platform);
+  }
+
+  const params = new URLSearchParams({ riotId: id, region: platform });
   try {
-    res = await fetch(`${API_URL}/api/dashboard?${params.toString()}`, {
+    const res = await fetch(`${API_URL}/api/dashboard?${params.toString()}`, {
       cache: "no-store",
     });
-  } catch (err) {
-    throw err instanceof TypeError
-      ? err
-      : new TypeError("Network request failed");
+    if (!res.ok && res.status >= 500) {
+      return buildMockDashboard(id, platform);
+    }
+    return await parseApiResponse<DashboardResponse>(res);
+  } catch {
+    return buildMockDashboard(id, platform);
   }
-  return parseApiResponse<DashboardResponse>(res);
 }
 
 export type RefreshResponse = {
@@ -296,41 +297,57 @@ export async function refreshSummoner(
   riotId: string,
   region: string,
 ): Promise<RefreshResponse> {
+  const platform = normalizeRegion(region);
   const hash = riotId.lastIndexOf("#");
   const gameName = encodeURIComponent(riotId.slice(0, hash).trim());
   const tagLine = encodeURIComponent(riotId.slice(hash + 1).trim());
-  const platform = encodeURIComponent(region.trim().toLowerCase());
-  let res: Response;
+
+  if (!API_URL) {
+    return {
+      refreshed: true,
+      cooldownSeconds: 15,
+      lastUpdatedAt: new Date().toISOString(),
+      nextRefreshAt: new Date(Date.now() + 15_000).toISOString(),
+      newMatchesAdded: 0,
+      matchIdsConsidered: 0,
+      riotId,
+      region: platform,
+      message: "Mock refresh (no API URL).",
+    };
+  }
+
   try {
-    res = await fetch(
-      `${API_URL}/api/summoner/${platform}/${gameName}/${tagLine}/refresh`,
+    const res = await fetch(
+      `${API_URL}/api/summoner/${encodeURIComponent(platform)}/${gameName}/${tagLine}/refresh`,
       { method: "POST", cache: "no-store" },
     );
-  } catch (err) {
-    throw err instanceof TypeError
-      ? err
-      : new TypeError("Network request failed");
+    if (!res.ok && res.status >= 500) {
+      return {
+        refreshed: false,
+        cooldownSeconds: 15,
+        lastUpdatedAt: null,
+        nextRefreshAt: new Date(Date.now() + 15_000).toISOString(),
+        newMatchesAdded: 0,
+        matchIdsConsidered: 0,
+        riotId,
+        region: platform,
+        message: "API unavailable — using mock cooldown.",
+      };
+    }
+    return await parseApiResponse<RefreshResponse>(res);
+  } catch {
+    return {
+      refreshed: false,
+      cooldownSeconds: 15,
+      lastUpdatedAt: null,
+      nextRefreshAt: new Date(Date.now() + 15_000).toISOString(),
+      newMatchesAdded: 0,
+      matchIdsConsidered: 0,
+      riotId,
+      region: platform,
+      message: "API unreachable — mock cooldown applied.",
+    };
   }
-  return parseApiResponse<RefreshResponse>(res);
 }
-
-export const REGIONS = [
-  "na1",
-  "euw1",
-  "eun1",
-  "kr",
-  "br1",
-  "la1",
-  "la2",
-  "jp1",
-  "oc1",
-  "tr1",
-  "ru",
-  "ph2",
-  "sg2",
-  "th2",
-  "tw2",
-  "vn2",
-];
 
 export { API_URL };

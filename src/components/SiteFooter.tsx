@@ -5,7 +5,6 @@ export function SiteFooter() {
   return (
     <footer className="mt-16 border-t border-[var(--border)] bg-[var(--surface)] px-4 py-8 text-sm text-[var(--muted)] sm:px-6">
       <div className="mx-auto flex max-w-6xl flex-col gap-6">
-        {/* Non-intrusive: below content, never overlays tables/CTAs. Hidden entirely when ads off. */}
         <AdSlot slotId="footer-banner" label="Anuncio pie de página" />
 
         <div className="flex flex-wrap gap-4">
@@ -21,6 +20,14 @@ export function SiteFooter() {
           >
             Política de privacidad
           </Link>
+          <a
+            href="https://www.riotgames.com/en/legal"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline-offset-4 hover:text-[var(--text)] hover:underline"
+          >
+            Riot Legal Jibber Jabber
+          </a>
         </div>
         <p className="max-w-4xl leading-relaxed">
           This product isn&apos;t endorsed by Riot Games and doesn&apos;t reflect

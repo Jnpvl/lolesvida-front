@@ -7,6 +7,8 @@ import {
   fetchDashboard,
   friendlyApiError,
 } from "@/lib/api";
+import { DEFAULT_REGION, DEFAULT_RIOT_ID } from "@/lib/mock-dashboard";
+import { PATCH_DISPLAY } from "@/lib/ddragon";
 import { buildSummonerPath } from "@/lib/summoner-url";
 import { DashboardSearch } from "./DashboardSearch";
 import { DashboardSkeleton } from "./DashboardSkeleton";
@@ -24,7 +26,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "pool", label: "Pool real" },
   { id: "tilt", label: "Tilt y sesiones" },
   { id: "challenges", label: "Retos" },
-  { id: "patch", label: "Parche" },
+  { id: "patch", label: `Parche ${PATCH_DISPLAY}` },
 ];
 
 const REFRESH_COOLDOWN_MS = 15_000;
@@ -36,13 +38,16 @@ type Props = {
   autoLoad?: boolean;
   /** Push browser URL to shareable /summoner/... after search. */
   syncUrl?: boolean;
+  /** Show demo profile chips under the empty-state search. */
+  showDemos?: boolean;
 };
 
 export function DashboardView({
-  initialRiotId,
-  initialRegion,
-  autoLoad = false,
+  initialRiotId = DEFAULT_RIOT_ID,
+  initialRegion = DEFAULT_REGION,
+  autoLoad = true,
   syncUrl = true,
+  showDemos = true,
 }: Props) {
   const router = useRouter();
   const [data, setData] = useState<DashboardResponse | null>(null);
@@ -90,7 +95,7 @@ export function DashboardView({
   useEffect(() => {
     if (!autoLoad || !initialRiotId || !initialRegion) return;
     void onSearch(initialRiotId, initialRegion, { pushUrl: false });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once for deep link
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once for deep link / default
   }, [autoLoad, initialRiotId, initialRegion]);
 
   useEffect(() => {
@@ -115,8 +120,8 @@ export function DashboardView({
           onSearch={(id, region) => onSearch(id, region)}
           loading={loading}
           compact
-          initialRiotId={initialRiotId}
-          initialRegion={initialRegion}
+          initialRiotId={lastQuery?.riotId ?? initialRiotId}
+          initialRegion={lastQuery?.region ?? initialRegion}
         />
       </AppHeader>
 
@@ -127,12 +132,15 @@ export function DashboardView({
               Busca un Riot ID para empezar
             </p>
             <p className="mx-auto mt-2 max-w-md text-sm text-[var(--muted)]">
-              Ejemplo: DemoPlayer#NA1 en NA1 (datos mock si no hay API key).
+              Ejemplo: {DEFAULT_RIOT_ID} en LAN. Si no hay API, usamos datos demo.
             </p>
             <div className="mx-auto mt-6 max-w-xl">
               <DashboardSearch
                 onSearch={(id, region) => onSearch(id, region)}
                 loading={loading}
+                showDemos={showDemos}
+                initialRiotId={initialRiotId}
+                initialRegion={initialRegion}
               />
             </div>
           </div>
@@ -222,7 +230,6 @@ export function DashboardView({
                     {data.patchImpact.verdictText}
                   </p>
                 </div>
-                {/* Below summary cards only — never over tables or primary CTAs */}
                 <AdSlot slotId="sidebar-rail" label="Anuncio lateral" />
               </aside>
             </div>

@@ -13,7 +13,7 @@ const inter = Inter({
 
 const site =
   process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
-  "http://127.0.0.1:5173";
+  "http://127.0.0.1:5180";
 
 export const metadata: Metadata = {
   metadataBase: new URL(site),

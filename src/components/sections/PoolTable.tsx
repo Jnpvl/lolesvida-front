@@ -4,10 +4,9 @@ import { useMemo, useState } from "react";
 import { ChampRow, DashboardResponse } from "@/lib/api";
 
 type Props = { pool: DashboardResponse["pool"] };
-type MapFilter = "all" | "sr" | "aram";
+type MapFilter = "sr" | "aram";
 
 function matchesFilter(row: ChampRow, filter: MapFilter) {
-  if (filter === "all") return true;
   if (filter === "aram") {
     return row.mapFocus === "ARAM" || (row.queues["ARAM"] ?? 0) > 0;
   }
@@ -43,20 +42,15 @@ function Pill({ kind }: { kind: string }) {
 }
 
 const FILTERS: { id: MapFilter; label: string }[] = [
-  { id: "all", label: "Todo" },
   { id: "sr", label: "Grieta" },
   { id: "aram", label: "ARAM" },
 ];
 
 export function PoolTable({ pool }: Props) {
-  const [filter, setFilter] = useState<MapFilter>("all");
+  const [filter, setFilter] = useState<MapFilter>("sr");
 
   const rows = useMemo(() => {
-    const ordered = [
-      ...pool.mains,
-      ...pool.traps,
-      ...pool.situational,
-    ];
+    const ordered = [...pool.mains, ...pool.traps, ...pool.situational];
     const seen = new Set<number>();
     return ordered
       .filter((r) => {
@@ -73,12 +67,13 @@ export function PoolTable({ pool }: Props) {
         <div>
           <h2 className="text-lg font-semibold text-[var(--text)]">Pool real</h2>
           <p className="text-sm text-[var(--muted)]">
-            {pool.summary.analyzedGames} partidas · {pool.summary.srGames} Grieta
-            · {pool.summary.aramGames} ARAM
+            <span className="tabular">{pool.summary.analyzedGames}</span> partidas ·{" "}
+            <span className="tabular">{pool.summary.srGames}</span> Grieta ·{" "}
+            <span className="tabular">{pool.summary.aramGames}</span> ARAM
           </p>
         </div>
         <div
-          className="inline-flex rounded-md border border-[var(--border)] bg-[var(--surface)] p-0.5"
+          className="inline-flex rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5"
           role="group"
           aria-label="Filtro de mapa"
         >
@@ -104,17 +99,16 @@ export function PoolTable({ pool }: Props) {
           Sin campeones para este filtro.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-md border border-[var(--border)] bg-[var(--surface)]">
+        <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-[var(--border)] text-[var(--muted)]">
               <tr>
-                <th className="px-3 py-2 font-medium">Campeón</th>
-                <th className="px-3 py-2 font-medium">Cola</th>
-                <th className="px-3 py-2 font-medium">Mapa</th>
-                <th className="px-3 py-2 font-medium">WR</th>
-                <th className="px-3 py-2 font-medium">Partidas</th>
-                <th className="px-3 py-2 font-medium">KDA</th>
-                <th className="px-3 py-2 font-medium">Tipo</th>
+                <th className="px-2 py-2 font-medium sm:px-3">Campeón</th>
+                <th className="px-2 py-2 font-medium sm:px-3">Partidas</th>
+                <th className="px-2 py-2 font-medium sm:px-3">WR%</th>
+                <th className="px-2 py-2 font-medium sm:px-3">KDA</th>
+                <th className="px-2 py-2 font-medium sm:px-3">CS/min</th>
+                <th className="px-2 py-2 font-medium sm:px-3">Tipo</th>
               </tr>
             </thead>
             <tbody>
@@ -123,7 +117,7 @@ export function PoolTable({ pool }: Props) {
                   key={c.championId}
                   className="border-b border-[var(--border)] last:border-0"
                 >
-                  <td className="px-3 py-2">
+                  <td className="px-2 py-2.5 sm:px-3">
                     <div className="flex items-center gap-2">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -142,27 +136,24 @@ export function PoolTable({ pool }: Props) {
                           {c.championName}
                         </p>
                         <p className="text-[11px] text-[var(--muted)]">
-                          M{c.masteryLevel}
+                          M{c.masteryLevel} · {c.primaryQueue}
                         </p>
                       </div>
                     </div>
                   </td>
-                  <td className="px-3 py-2 text-[var(--muted)]">
-                    {c.primaryQueue}
-                  </td>
-                  <td className="px-3 py-2 text-[var(--muted)]">
-                    {c.mapFocus === "ARAM" ? "ARAM" : "Grieta"}
-                  </td>
-                  <td className="tabular px-3 py-2 text-[var(--text)]">
-                    {c.winrate}%
-                  </td>
-                  <td className="tabular px-3 py-2 text-[var(--muted)]">
+                  <td className="tabular px-2 py-2.5 text-[var(--text)] sm:px-3">
                     {c.games}
                   </td>
-                  <td className="tabular px-3 py-2 text-[var(--muted)]">
+                  <td className="tabular px-2 py-2.5 text-[var(--text)] sm:px-3">
+                    {c.winrate}%
+                  </td>
+                  <td className="tabular px-2 py-2.5 text-[var(--muted)] sm:px-3">
                     {c.kda}
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="tabular px-2 py-2.5 text-[var(--muted)] sm:px-3">
+                    {c.csPerMin != null ? c.csPerMin.toFixed(1) : "—"}
+                  </td>
+                  <td className="px-2 py-2.5 sm:px-3">
                     <Pill kind={c.classification} />
                   </td>
                 </tr>
