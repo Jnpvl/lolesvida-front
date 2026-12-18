@@ -1,0 +1,57 @@
+"use client";
+
+import { useState } from "react";
+import type { DashboardResponse } from "@/lib/api";
+import { absoluteSummonerUrl } from "@/lib/summoner-url";
+import { downloadBlob, renderSummaryPng } from "@/lib/summary-card";
+
+type Props = {
+  data: DashboardResponse;
+};
+
+export function ShareActions({ data }: Props) {
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function copyLink() {
+    const url = absoluteSummonerUrl(data.meta.region, data.meta.riotId);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt("Copia este enlace:", url);
+    }
+  }
+
+  async function downloadPng() {
+    setBusy(true);
+    try {
+      const blob = await renderSummaryPng(data);
+      const safe = data.meta.riotId.replace(/[#\s]/g, "_");
+      downloadBlob(blob, `lolesvida-${safe}.png`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      <button
+        type="button"
+        onClick={copyLink}
+        className="h-9 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] hover:border-[var(--accent)]"
+      >
+        {copied ? "Enlace copiado" : "Copiar enlace"}
+      </button>
+      <button
+        type="button"
+        onClick={downloadPng}
+        disabled={busy}
+        className="h-9 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
+      >
+        {busy ? "Generando…" : "Descargar tarjeta PNG"}
+      </button>
+    </div>
+  );
+}

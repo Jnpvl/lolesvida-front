@@ -1,0 +1,35 @@
+import Link from "next/link";
+import { AdSlot } from "./AdSlot";
+
+export function SiteFooter() {
+  return (
+    <footer className="mt-16 border-t border-[var(--border)] bg-[var(--surface)] px-4 py-8 text-sm text-[var(--muted)] sm:px-6">
+      <div className="mx-auto flex max-w-6xl flex-col gap-6">
+        {/* Non-intrusive: below content, never overlays tables/CTAs. Hidden entirely when ads off. */}
+        <AdSlot slotId="footer-banner" label="Anuncio pie de página" />
+
+        <div className="flex flex-wrap gap-4">
+          <Link
+            href="/terms"
+            className="underline-offset-4 hover:text-[var(--text)] hover:underline"
+          >
+            Términos de servicio
+          </Link>
+          <Link
+            href="/privacy"
+            className="underline-offset-4 hover:text-[var(--text)] hover:underline"
+          >
+            Política de privacidad
+          </Link>
+        </div>
+        <p className="max-w-4xl leading-relaxed">
+          This product isn&apos;t endorsed by Riot Games and doesn&apos;t reflect
+          the views or opinions of Riot Games or anyone officially involved in
+          producing or managing Riot Games properties. Riot Games, and all
+          associated properties are trademarks or registered trademarks of Riot
+          Games, Inc.
+        </p>
+      </div>
+    </footer>
+  );
+}
