@@ -133,7 +133,7 @@ export function PoolTable({ pool }: Props) {
           Sin campeones para este filtro.
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="max-w-full overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-[var(--border)] text-[var(--muted)]">
               <tr>

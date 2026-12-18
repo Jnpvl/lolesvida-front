@@ -1,5 +1,7 @@
 import { buildProfileModules } from "./history";
 import type { FrequentTeammate, MatchHistoryMatch } from "./history-types";
+import { buildLiveGame } from "./live-game";
+import type { LiveGame } from "./live-game-types";
 import { buildMockDashboard } from "./mock-dashboard";
 import { normalizeRegion } from "./regions";
 
@@ -120,6 +122,11 @@ export type DashboardResponse = {
   matchHistory?: MatchHistoryMatch[];
   /** Present when the API sends teammates; otherwise filled with deterministic mock. */
   teammates?: FrequentTeammate[];
+  /**
+   * Current spectator lobby. `null` means the API confirmed they are not in game.
+   * Omitted means the client fills a deterministic mock.
+   */
+  liveGame?: LiveGame | null;
 };
 
 export type ChampRow = {
@@ -265,16 +272,25 @@ async function parseApiResponse<T>(res: Response): Promise<T> {
  * On network/5xx failure (or missing URL), return realistic mock data — no hard crash.
  */
 function withLocalModules(data: DashboardResponse): DashboardResponse {
-  if (data.matchHistory?.length && data.teammates?.length) return data;
-  const modules = buildProfileModules(
-    data.meta.riotId,
-    data.meta.region,
-    data.meta.profileIconId ?? 29,
-  );
+  const needsHistory = !data.matchHistory?.length;
+  const needsMates = !data.teammates?.length;
+  const needsLive = data.liveGame === undefined;
+  if (!needsHistory && !needsMates && !needsLive) return data;
+  const modules =
+    needsHistory || needsMates
+      ? buildProfileModules(
+          data.meta.riotId,
+          data.meta.region,
+          data.meta.profileIconId ?? 29,
+        )
+      : null;
   return {
     ...data,
-    matchHistory: data.matchHistory?.length ? data.matchHistory : modules.matchHistory,
-    teammates: data.teammates?.length ? data.teammates : modules.teammates,
+    matchHistory: needsHistory ? modules?.matchHistory : data.matchHistory,
+    teammates: needsMates ? modules?.teammates : data.teammates,
+    liveGame: needsLive
+      ? buildLiveGame(data.meta.riotId, data.meta.region)
+      : data.liveGame,
   };
 }
 

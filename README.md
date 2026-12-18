@@ -44,4 +44,4 @@ NEXT_PUBLIC_API_URL=http://127.0.0.1:3001
 
 ## Policy surface
 
-Post-game analysis of Summoner's Rift + ARAM only. No live-game tools, no alternative MMR/ELO, no Arena augment/item winrates.
+Post-game analysis of Summoner's Rift + ARAM, plus an En vivo roster (champions, spells, ranks and champion win rate) ready for spectator-v5. No in-match assistance, no alternative MMR/ELO, no Arena augment/item winrates.

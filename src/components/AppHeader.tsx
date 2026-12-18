@@ -14,11 +14,13 @@ export function AppHeader({ children }: { children?: React.ReactNode }) {
           lolesvida
         </Link>
         {children ? (
-          <div className="min-w-0 flex-1">{children}</div>
+          <div className="w-full min-w-0 sm:flex-1">{children}</div>
         ) : (
-          <div className="min-w-0 flex-1" />
+          <div className="hidden min-w-0 sm:block sm:flex-1" />
         )}
-        <ThemeToggle />
+        <div className="shrink-0 self-start sm:self-auto">
+          <ThemeToggle />
+        </div>
       </div>
     </header>
   );
