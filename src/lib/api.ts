@@ -1,5 +1,9 @@
+import { buildProfileModules } from "./history";
+import type { FrequentTeammate, MatchHistoryMatch } from "./history-types";
 import { buildMockDashboard } from "./mock-dashboard";
 import { normalizeRegion } from "./regions";
+
+export type { FrequentTeammate, MatchHistoryMatch, MatchParticipant, MatchQueue, DuoTag, PlayerRole } from "./history-types";
 
 /** Set via `.env.local` → `NEXT_PUBLIC_API_URL`. Empty → mock-only mode. */
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
@@ -112,6 +116,10 @@ export type DashboardResponse = {
       summary: string;
     }>;
   };
+  /** Present when the API sends history; otherwise filled with deterministic mock. */
+  matchHistory?: MatchHistoryMatch[];
+  /** Present when the API sends teammates; otherwise filled with deterministic mock. */
+  teammates?: FrequentTeammate[];
 };
 
 export type ChampRow = {
@@ -256,7 +264,28 @@ async function parseApiResponse<T>(res: Response): Promise<T> {
  * Prefer live API when `NEXT_PUBLIC_API_URL` is set.
  * On network/5xx failure (or missing URL), return realistic mock data — no hard crash.
  */
+function withLocalModules(data: DashboardResponse): DashboardResponse {
+  if (data.matchHistory?.length && data.teammates?.length) return data;
+  const modules = buildProfileModules(
+    data.meta.riotId,
+    data.meta.region,
+    data.meta.profileIconId ?? 29,
+  );
+  return {
+    ...data,
+    matchHistory: data.matchHistory?.length ? data.matchHistory : modules.matchHistory,
+    teammates: data.teammates?.length ? data.teammates : modules.teammates,
+  };
+}
+
 export async function fetchDashboard(
+  riotId: string,
+  region: string,
+): Promise<DashboardResponse> {
+  return withLocalModules(await loadDashboard(riotId, region));
+}
+
+async function loadDashboard(
   riotId: string,
   region: string,
 ): Promise<DashboardResponse> {

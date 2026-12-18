@@ -11,3 +11,11 @@ export function championIconUrl(championKey: string): string {
 export function profileIconUrl(iconId: number): string {
   return `${CDN}/img/profileicon/${iconId}.png`;
 }
+
+export function itemIconUrl(itemId: number): string {
+  return `${CDN}/img/item/${itemId}.png`;
+}
+
+export function spellIconUrl(spellKey: string): string {
+  return `${CDN}/img/spell/${spellKey}.png`;
+}

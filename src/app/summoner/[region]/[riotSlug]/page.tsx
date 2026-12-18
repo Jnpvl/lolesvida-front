@@ -80,7 +80,7 @@ export default async function SummonerPage({ params }: Props) {
       initialRiotId={riotId}
       initialRegion={decodeURIComponent(region).toLowerCase()}
       autoLoad
-      syncUrl={false}
+      syncUrl
     />
   );
 }

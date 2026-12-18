@@ -1,3 +1,5 @@
+import { challengeTierEs } from "./labels";
+
 export type LeagueEntry = {
   queueType: string;
   tier?: string;
@@ -18,8 +20,8 @@ export function queueLabel(queueType: string): string {
 }
 
 export function formatTierRank(entry: LeagueEntry): string {
-  if (!entry.tier) return "Unranked";
-  const tier = entry.tier.charAt(0) + entry.tier.slice(1).toLowerCase();
+  if (!entry.tier) return "Sin clasificar";
+  const tier = challengeTierEs(entry.tier);
   if (["MASTER", "GRANDMASTER", "CHALLENGER"].includes(entry.tier.toUpperCase())) {
     return tier;
   }
