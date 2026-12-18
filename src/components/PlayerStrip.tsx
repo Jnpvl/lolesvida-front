@@ -1,13 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DashboardResponse } from "@/lib/api";
 import { profileIconUrl } from "@/lib/ddragon";
+import { isFavorite, subscribeFavorites, toggleFavorite } from "@/lib/favorites";
 import type { MatchQueue } from "@/lib/history-types";
 import { regionLabel } from "@/lib/regions";
 import { pickSoloFlex } from "@/lib/ranks";
-import { formatStreak, streakOf, summarizeMatches, type Streak } from "@/lib/stats";
-import { DemoShortcuts } from "./DemoShortcuts";
+import {
+  formatStreak,
+  formatUpdatedAgo,
+  streakOf,
+  summarizeMatches,
+  type Streak,
+} from "@/lib/stats";
 import { RankBadge } from "./RankBadge";
 import { DataSourceBadge } from "./DataSourceBadge";
 import { ShareActions } from "./ShareActions";
@@ -19,7 +25,8 @@ type Props = {
   cooling: boolean;
   coolLeft: number;
   loading: boolean;
-  onOpenProfile: (riotId: string, region: string) => void;
+  refreshing: boolean;
+  updatedAt: number | null;
 };
 
 function queueStreak(
@@ -37,7 +44,8 @@ export function PlayerStrip({
   cooling,
   coolLeft,
   loading,
-  onOpenProfile,
+  refreshing,
+  updatedAt,
 }: Props) {
   const { solo, flex } = pickSoloFlex(data.rank ?? []);
   const [iconOk, setIconOk] = useState(true);
@@ -54,6 +62,20 @@ export function PlayerStrip({
   const recentSummary = summarizeMatches(recent);
   const soloStreak = queueStreak(data.matchHistory, "Solo/Duo");
   const flexStreak = queueStreak(data.matchHistory, "Flex");
+  const [favorite, setFavorite] = useState(false);
+  const [clock, setClock] = useState<number | null>(null);
+
+  useEffect(() => {
+    const sync = () => setFavorite(isFavorite(data.meta.riotId, data.meta.region));
+    sync();
+    return subscribeFavorites(sync);
+  }, [data.meta.riotId, data.meta.region]);
+
+  useEffect(() => {
+    setClock(Date.now());
+    const id = window.setInterval(() => setClock(Date.now()), 15_000);
+    return () => window.clearInterval(id);
+  }, [updatedAt]);
 
   return (
     <div className="flex flex-col gap-4 rounded-md border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
@@ -93,25 +115,47 @@ export function PlayerStrip({
               </span>
             </div>
             <p className="text-sm text-[var(--muted)]">{summary}</p>
-            <DemoShortcuts
-              currentRiotId={data.meta.riotId}
-              currentRegion={data.meta.region}
-              disabled={loading}
-              onPick={onOpenProfile}
-            />
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={cooling || loading}
-            className="h-9 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
-          >
-            {cooling ? `Actualizar (${coolLeft}s)` : "Actualizar"}
-          </button>
-          <ShareActions data={data} />
+        <div className="flex min-w-0 flex-col gap-1.5 sm:items-end">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-pressed={favorite}
+              onClick={() => {
+                const next = toggleFavorite(data.meta.riotId, data.meta.region);
+                setFavorite(next.saved);
+              }}
+              className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-sm ${
+                favorite
+                  ? "border-[var(--warn)]/50 bg-[var(--warn)]/10 text-[var(--text)]"
+                  : "border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:border-[var(--accent)]"
+              }`}
+            >
+              <StarIcon filled={favorite} />
+              {favorite ? "En favoritos" : "Guardar en favoritos"}
+            </button>
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={cooling || loading || refreshing}
+              title={cooling ? `Disponible en ${coolLeft}s` : undefined}
+              className="h-9 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
+            >
+              {refreshing ? "Actualizando…" : "Actualizar"}
+            </button>
+            <ShareActions data={data} />
+          </div>
+          <p className="min-h-4 text-[11px] text-[var(--muted)]">
+            {refreshing
+              ? "Actualizando…"
+              : clock != null && updatedAt != null
+                ? `${formatUpdatedAgo(updatedAt, clock)}${
+                    cooling ? ` · disponible en ${coolLeft}s` : ""
+                  }`
+                : ""}
+          </p>
         </div>
       </div>
 
@@ -153,5 +197,20 @@ export function PlayerStrip({
         usingMockData={data.meta.usingMockData || data.meta.dataSource === "mock"}
       />
     </div>
+  );
+}
+
+function StarIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      aria-hidden
+      className={`h-3.5 w-3.5 ${filled ? "text-[var(--warn)]" : "text-[var(--muted)]"}`}
+      fill={filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth="1.4"
+    >
+      <path d="M8 1.6l1.55 3.24 3.57.46-2.62 2.48.66 3.54L8 9.62l-3.16 1.7.66-3.54-2.62-2.48 3.57-.46L8 1.6z" />
+    </svg>
   );
 }

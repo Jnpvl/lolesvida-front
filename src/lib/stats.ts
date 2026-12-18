@@ -70,6 +70,17 @@ export function formatDuration(seconds: number): string {
   return `${minutes}:${String(rest).padStart(2, "0")}`;
 }
 
+export function formatUpdatedAgo(at: number, now = Date.now()): string {
+  const seconds = Math.max(0, Math.floor((now - at) / 1000));
+  if (seconds < 60) return "Actualizado hace unos segundos";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `Actualizado hace ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours === 1 ? "Actualizado hace 1 h" : `Actualizado hace ${hours} h`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "Actualizado hace 1 d" : `Actualizado hace ${days} d`;
+}
+
 export function formatAgo(iso: string, now = Date.now()): string {
   const diff = Math.max(0, now - new Date(iso).getTime());
   const minutes = Math.floor(diff / 60_000);

@@ -10,6 +10,7 @@ import {
 import { DEFAULT_REGION, DEFAULT_RIOT_ID } from "@/lib/mock-dashboard";
 import { PATCH_DISPLAY } from "@/lib/ddragon";
 import { tiltLabel, verdictLabel } from "@/lib/labels";
+import { saveRecentSearch } from "@/lib/recent-searches";
 import { buildSummonerPath } from "@/lib/summoner-url";
 import { DashboardSearch } from "./DashboardSearch";
 import { DashboardSkeleton } from "./DashboardSkeleton";
@@ -20,13 +21,16 @@ import { TiltSection } from "./sections/TiltSection";
 import { ChallengesSection } from "./sections/ChallengesSection";
 import { PatchSection } from "./sections/PatchSection";
 import { HistorySection, type HistoryView } from "./sections/HistorySection";
+import { LiveGameSection } from "./sections/LiveGameSection";
+import { RolesPlayedCard } from "./RolesPlayedCard";
 import { TeammatesCard } from "./sections/TeammatesSection";
 import { AdSlot } from "./AdSlot";
 
-type TabId = "historial" | "pool" | "tilt" | "challenges" | "patch";
+type TabId = "historial" | "live" | "pool" | "tilt" | "challenges" | "patch";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "historial", label: "Historial" },
+  { id: "live", label: "En vivo" },
   { id: "pool", label: "Pool real" },
   { id: "tilt", label: "Tilt y sesiones" },
   { id: "challenges", label: "Retos" },
@@ -61,6 +65,8 @@ export function DashboardView({
     code?: string;
   } | null>(null);
   const [loading, setLoading] = useState(Boolean(autoLoad && initialRiotId));
+  const [refreshing, setRefreshing] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [tab, setTab] = useState<TabId>("historial");
   const [historyView, setHistoryView] = useState<HistoryView>("partidas");
   const [lastQuery, setLastQuery] = useState<{
@@ -75,23 +81,39 @@ export function DashboardView({
   const [now, setNow] = useState(() => Date.now());
 
   const onSearch = useCallback(
-    async (riotId: string, region: string, opts?: { pushUrl?: boolean }) => {
-      setLoading(true);
+    async (
+      riotId: string,
+      region: string,
+      opts?: { pushUrl?: boolean; refresh?: boolean },
+    ) => {
+      const started = Date.now();
+      if (opts?.refresh) setRefreshing(true);
+      else {
+        setLoading(true);
+        setData(null);
+      }
       setError(null);
       setLastQuery({ riotId, region });
       try {
         const res = await fetchDashboard(riotId, region);
         setData(res);
+        setUpdatedAt(Date.now());
+        saveRecentSearch(res.meta.riotId, res.meta.region);
         setCooldownUntil(Date.now() + REFRESH_COOLDOWN_MS);
         setNow(Date.now());
         if (syncUrl && opts?.pushUrl !== false) {
           router.push(buildSummonerPath(region, res.meta.riotId));
         }
       } catch (err) {
-        setData(null);
+        if (!opts?.refresh) setData(null);
         setError(friendlyApiError(err));
       } finally {
+        if (opts?.refresh) {
+          const wait = 450 - (Date.now() - started);
+          if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+        }
         setLoading(false);
+        setRefreshing(false);
       }
     },
     [router, syncUrl],
@@ -118,9 +140,12 @@ export function DashboardView({
   const coolLeft = Math.max(0, Math.ceil((cooldownUntil - now) / 1000));
 
   function refresh() {
-    if (!lastQuery || cooling || loading) return;
+    if (!lastQuery || cooling || loading || refreshing) return;
     setNow(Date.now());
-    void onSearch(lastQuery.riotId, lastQuery.region, { pushUrl: false });
+    void onSearch(lastQuery.riotId, lastQuery.region, {
+      pushUrl: false,
+      refresh: true,
+    });
   }
 
   return (
@@ -128,8 +153,11 @@ export function DashboardView({
       <AppHeader>
         <DashboardSearch
           onSearch={(id, region) => onSearch(id, region)}
-          loading={loading}
+          loading={loading || refreshing}
           compact
+          showLibrary
+          currentRiotId={data?.meta.riotId ?? lastQuery?.riotId}
+          currentRegion={data?.meta.region ?? lastQuery?.region}
           initialRiotId={lastQuery?.riotId ?? initialRiotId}
           initialRegion={lastQuery?.region ?? initialRegion}
         />
@@ -166,40 +194,51 @@ export function DashboardView({
           </div>
         )}
 
-        {loading && <DashboardSkeleton />}
+        {loading && !data && <DashboardSkeleton />}
 
-        {!loading && data && (
-          <div className="space-y-6">
+        {data && (
+          <div className="min-w-0 space-y-6">
             <PlayerStrip
               data={data}
               onRefresh={refresh}
               cooling={cooling}
               coolLeft={coolLeft}
               loading={loading}
-              onOpenProfile={(riotId, region) => onSearch(riotId, region)}
+              refreshing={refreshing}
+              updatedAt={updatedAt}
             />
 
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
               <div className="min-w-0 space-y-4">
                 <nav
-                  className="flex gap-1 overflow-x-auto border-b border-[var(--border)]"
+                  className="scroll-quiet flex gap-1 border-b border-[var(--border)]"
                   aria-label="Módulos"
                 >
-                  {TABS.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      aria-pressed={tab === t.id}
-                      onClick={() => setTab(t.id)}
-                      className={`shrink-0 border-b-2 px-3 py-2 text-sm transition ${
-                        tab === t.id
-                          ? "border-[var(--accent)] font-medium text-[var(--text)]"
-                          : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
+                  {TABS.map((t) => {
+                    const live = t.id === "live" && Boolean(data.liveGame);
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        aria-pressed={tab === t.id}
+                        aria-label={live ? "En vivo, en partida" : undefined}
+                        onClick={() => setTab(t.id)}
+                        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm transition ${
+                          tab === t.id
+                            ? "border-[var(--accent)] font-medium text-[var(--text)]"
+                            : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"
+                        }`}
+                      >
+                        {t.label}
+                        {live && (
+                          <span
+                            className="h-1.5 w-1.5 rounded-full bg-[var(--good)]"
+                            title="En partida"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
                 </nav>
 
                 <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
@@ -211,6 +250,9 @@ export function DashboardView({
                       view={historyView}
                       onViewChange={setHistoryView}
                     />
+                  )}
+                  {tab === "live" && (
+                    <LiveGameSection game={data.liveGame ?? null} />
                   )}
                   {tab === "pool" && <PoolTable pool={data.pool} />}
                   {tab === "tilt" && <TiltSection tilt={data.tilt} />}
@@ -231,6 +273,7 @@ export function DashboardView({
                     setHistoryView("companeros");
                   }}
                 />
+                <RolesPlayedCard matches={data.matchHistory ?? []} />
                 <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-4">
                   <p className="text-xs font-medium uppercase tracking-wide text-[var(--muted)]">
                     Regla de paro de tilt

@@ -36,13 +36,14 @@ export function ShareActions({ data }: Props) {
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="contents">
       <button
         type="button"
         onClick={copyLink}
-        className="h-9 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] hover:border-[var(--accent)]"
+        aria-live="polite"
+        className="h-9 min-w-[9.25rem] rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] hover:border-[var(--accent)]"
       >
-        {copied ? "Enlace copiado" : "Copiar enlace"}
+        {copied ? "Enlace copiado" : "Compartir"}
       </button>
       <button
         type="button"

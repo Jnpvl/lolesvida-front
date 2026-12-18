@@ -6,6 +6,18 @@ export type RecentSearch = {
 
 const KEY = "riftledger.recentSearches";
 const MAX = 8;
+export const RECENT_VISIBLE = 5;
+
+const listeners = new Set<() => void>();
+
+function emit() {
+  for (const listener of listeners) listener();
+}
+
+export function subscribeRecent(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 export function loadRecentSearches(): RecentSearch[] {
   if (typeof window === "undefined") return [];
@@ -41,6 +53,7 @@ export function saveRecentSearch(riotId: string, region: string): RecentSearch[]
   } catch {
     /* ignore quota */
   }
+  emit();
   return list;
 }
 
@@ -50,4 +63,5 @@ export function clearRecentSearches() {
   } catch {
     /* ignore */
   }
+  emit();
 }
