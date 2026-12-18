@@ -1,4 +1,5 @@
 import { DashboardResponse } from "@/lib/api";
+import { verdictLabel } from "@/lib/labels";
 
 type Props = { patch: DashboardResponse["patchImpact"] };
 
@@ -29,8 +30,8 @@ export function PatchSection({ patch }: Props) {
         Buffs y nerfs cruzados con tus mains (DD {patch.dataDragonVersion}).
       </p>
 
-      <p className={`mt-4 text-2xl font-semibold capitalize ${verdictColor}`}>
-        {patch.verdict}
+      <p className={`mt-4 text-2xl font-semibold ${verdictColor}`}>
+        {verdictLabel(patch.verdict)}
       </p>
       <p className="mt-2 max-w-2xl text-sm text-[var(--text)]">
         {patch.verdictText}

@@ -4,6 +4,7 @@ import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { ThemeScript } from "@/components/theme/theme-script";
 import { SiteFooter } from "@/components/SiteFooter";
 import { LegalHeader } from "@/components/LegalHeader";
+import { siteUrl } from "@/lib/site-url";
 import "./globals.css";
 
 const inter = Inter({
@@ -11,9 +12,7 @@ const inter = Inter({
   subsets: ["latin"],
 });
 
-const site =
-  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
-  "http://127.0.0.1:5180";
+const site = siteUrl();
 
 export const metadata: Metadata = {
   metadataBase: new URL(site),
@@ -36,6 +35,7 @@ export const metadata: Metadata = {
     type: "website",
     locale: "es_ES",
     siteName: "lolesvida",
+    url: site,
     title: "lolesvida — rendimiento post-partida",
     description:
       "Pool real, tilt/sesiones, retos e impacto de parche desde tu Riot ID.",

@@ -1,8 +1,7 @@
 import type { MetadataRoute } from "next";
+import { siteUrl } from "@/lib/site-url";
 
-const site =
-  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
-  "http://127.0.0.1:5180";
+const site = siteUrl();
 
 export default function robots(): MetadataRoute.Robots {
   return {

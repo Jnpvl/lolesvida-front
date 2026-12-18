@@ -1,3 +1,5 @@
+import { siteUrl } from "./site-url";
+
 /** Build / parse shareable `/summoner/[region]/[gameName]-[tagLine]` paths. */
 
 export function riotIdParts(riotId: string): { gameName: string; tagLine: string } {
@@ -31,10 +33,6 @@ export function parseRiotSlug(riotSlug: string): { gameName: string; tagLine: st
 }
 
 export function absoluteSummonerUrl(region: string, riotId: string): string {
-  const base =
-    (typeof window !== "undefined"
-      ? window.location.origin
-      : process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "")) ||
-    "http://127.0.0.1:5180";
+  const base = typeof window !== "undefined" ? window.location.origin : siteUrl();
   return `${base}${buildSummonerPath(region, riotId)}`;
 }

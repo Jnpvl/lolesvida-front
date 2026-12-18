@@ -1,4 +1,5 @@
 import { DashboardResponse } from "@/lib/api";
+import { challengeTierEs, localizeTierWords, retosLabel } from "@/lib/labels";
 
 type Props = { challenges: DashboardResponse["challenges"] };
 
@@ -17,16 +18,13 @@ export function ChallengesSection({ challenges }: Props) {
           Oficiales Riot
         </p>
         <p className="mt-1 text-lg font-semibold text-[var(--text)]">
-          {official.totalLevel ?? "—"}
+          {retosLabel(official.totalLevel)}
           {official.totalPoints != null && (
             <span className="ml-2 text-base font-medium tabular text-[var(--muted)]">
               {official.totalPoints.toLocaleString("es-MX")} pts
             </span>
           )}
         </p>
-        {official.title && (
-          <p className="mt-0.5 text-sm text-[var(--muted)]">{official.title}</p>
-        )}
         {official.closestToNextTier.length === 0 ? (
           <p className="mt-3 text-sm text-[var(--muted)]">
             Sin progreso oficial disponible.
@@ -35,10 +33,12 @@ export function ChallengesSection({ challenges }: Props) {
           <ul className="mt-3 space-y-2 text-sm text-[var(--muted)]">
             {official.closestToNextTier.map((c) => (
               <li key={c.challengeId}>
-                <span className="font-medium text-[var(--text)]">{c.level}</span>
+                <span className="font-medium text-[var(--text)]">
+                  {challengeTierEs(c.level) || c.level}
+                </span>
                 {" · "}
                 p<span className="tabular">{c.percentile}</span>
-                {c.note ? ` — ${c.note}` : null}
+                {c.note ? ` — ${localizeTierWords(c.note)}` : null}
               </li>
             ))}
           </ul>
