@@ -1,4 +1,5 @@
 import { DashboardResponse } from "@/lib/api";
+import { tiltLabel } from "@/lib/labels";
 
 type Props = { tilt: DashboardResponse["tilt"] };
 
@@ -24,8 +25,8 @@ export function TiltSection({ tilt }: Props) {
           <p className="text-xs uppercase tracking-wide text-[var(--muted)]">
             Tilt actual
           </p>
-          <p className={`text-3xl font-semibold capitalize ${indicatorColor}`}>
-            {tilt.tilt.indicator}
+          <p className={`text-3xl font-semibold ${indicatorColor}`}>
+            {tiltLabel(tilt.tilt.indicator)}
           </p>
           <p className="text-sm text-[var(--muted)]">
             Score <span className="tabular">{tilt.tilt.score}</span>/100 · WR{" "}

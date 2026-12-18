@@ -326,7 +326,7 @@ export function buildMockDashboard(
       profileIconUrl: profileIconUrl(profileIconId),
       summonerLevel,
       briefSummary: defaultProfile
-        ? `${mains.length} mains · WR ${overallWr}% Grieta · Challenges GOLD`
+        ? `${mains.length} mains · WR ${overallWr}% Grieta · Retos · Oro`
         : `${mains.length} mains · WR ${overallWr}% · demo`,
     },
     rank: [
@@ -386,7 +386,7 @@ export function buildMockDashboard(
     },
     challenges: {
       official: {
-        title: defaultProfile ? "The Unstoppable" : "Challenger aspirant",
+        title: "Retos · Oro",
         totalLevel: "GOLD",
         totalPoints: defaultProfile ? 5740 : 2100 + (hash(cleaned) % 800),
         totalMax: 8000,
@@ -396,7 +396,7 @@ export function buildMockDashboard(
             level: "GOLD",
             value: 42,
             percentile: 71.2,
-            note: "Cerca de PLATINUM en rachas de victorias",
+            note: "Cerca de Platino en rachas de victorias",
           },
           {
             challengeId: 101101,

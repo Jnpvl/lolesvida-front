@@ -9,6 +9,7 @@ import {
 } from "@/lib/api";
 import { DEFAULT_REGION, DEFAULT_RIOT_ID } from "@/lib/mock-dashboard";
 import { PATCH_DISPLAY } from "@/lib/ddragon";
+import { tiltLabel, verdictLabel } from "@/lib/labels";
 import { buildSummonerPath } from "@/lib/summoner-url";
 import { DashboardSearch } from "./DashboardSearch";
 import { DashboardSkeleton } from "./DashboardSkeleton";
@@ -212,8 +213,8 @@ export function DashboardView({
                   </p>
                   <p className="mt-3 text-xs text-[var(--muted)]">
                     Estado:{" "}
-                    <span className="capitalize text-[var(--text)]">
-                      {data.tilt.tilt.indicator}
+                    <span className="text-[var(--text)]">
+                      {tiltLabel(data.tilt.tilt.indicator)}
                     </span>{" "}
                     · score{" "}
                     <span className="tabular">{data.tilt.tilt.score}</span>
@@ -223,8 +224,8 @@ export function DashboardView({
                   <p className="text-xs font-medium uppercase tracking-wide text-[var(--muted)]">
                     Impacto del parche
                   </p>
-                  <p className="mt-2 text-base font-semibold capitalize text-[var(--text)]">
-                    {data.patchImpact.verdict}
+                  <p className="mt-2 text-base font-semibold text-[var(--text)]">
+                    {verdictLabel(data.patchImpact.verdict)}
                   </p>
                   <p className="mt-1 text-sm leading-relaxed text-[var(--muted)]">
                     {data.patchImpact.verdictText}

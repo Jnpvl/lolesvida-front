@@ -17,7 +17,7 @@ export default function TermsPage() {
       </p>
       <div className="mt-8 space-y-4 leading-relaxed text-[var(--muted)]">
         <p>
-          RiftLedger / lolesvida (&quot;the Service&quot;) provides post-game
+          lolesvida (&quot;the Service&quot;) provides post-game
           analysis of League of Legends match history using Riot Games APIs. By
           using the Service you agree to these terms.
         </p>

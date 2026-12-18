@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DashboardView } from "@/components/DashboardView";
+import { siteUrl } from "@/lib/site-url";
 import { parseRiotSlug } from "@/lib/summoner-url";
 
 type Props = {
@@ -20,10 +21,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     /* keep defaults */
   }
 
-  const site =
-    process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
-    "http://127.0.0.1:5180";
+  const site = siteUrl();
   const path = `/summoner/${encodeURIComponent(region)}/${encodeURIComponent(riotSlug)}`;
+  const pageUrl = `${site}${path}`;
+  const imageUrl = `${pageUrl}/opengraph-image`;
 
   return {
     title,
@@ -31,15 +32,24 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     openGraph: {
       title,
       description,
-      url: `${site}${path}`,
+      url: pageUrl,
       siteName: "lolesvida",
       type: "website",
       locale: "es_ES",
+      images: [
+        {
+          url: imageUrl,
+          width: 1200,
+          height: 630,
+          alt: title,
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
+      images: [imageUrl],
     },
   };
 }

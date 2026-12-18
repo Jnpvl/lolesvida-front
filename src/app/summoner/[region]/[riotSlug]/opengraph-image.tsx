@@ -1,4 +1,6 @@
 import { ImageResponse } from "next/og";
+import { fetchDashboard, type DashboardResponse } from "@/lib/api";
+import { buildMockDashboard } from "@/lib/mock-dashboard";
 import { parseRiotSlug } from "@/lib/summoner-url";
 
 export const size = { width: 1200, height: 630 };
@@ -8,8 +10,42 @@ type Props = {
   params: Promise<{ region: string; riotSlug: string }>;
 };
 
+function describe(data: DashboardResponse) {
+  const mains = (data.pool?.mains ?? []).slice(0, 3);
+  const mainsLine =
+    mains.length > 0
+      ? mains.map((m) => `${m.championName} ${m.winrate}%`).join(" · ")
+      : "Sin mains clasificados";
+  const trap = data.pool?.traps?.[0];
+  const trapLine = trap
+    ? `Pick trampa: ${trap.championName} (${trap.winrate}% WR)`
+    : "Sin pick trampa destacado";
+  return {
+    mainsLine,
+    trapLine,
+    stopRule:
+      data.tilt?.stopRule ||
+      "Busca un perfil en lolesvida para ver tu regla de paro.",
+  };
+}
+
+/** Live dashboard when the API is configured; mock profile if it is missing or fails. */
+async function loadProfile(
+  riotId: string,
+  region: string,
+): Promise<DashboardResponse> {
+  const api = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
+  if (!api) return buildMockDashboard(riotId, region);
+  try {
+    return await fetchDashboard(riotId, region);
+  } catch {
+    return buildMockDashboard(riotId, region);
+  }
+}
+
 export default async function OgImage({ params }: Props) {
   const { region, riotSlug } = await params;
+  const platform = decodeURIComponent(region).toLowerCase();
   let riotId = "Riot ID";
   let stopRule = "Busca un perfil en lolesvida para ver tu regla de paro.";
   let mainsLine = "Top mains pendientes";
@@ -18,36 +54,12 @@ export default async function OgImage({ params }: Props) {
   try {
     const { gameName, tagLine } = parseRiotSlug(riotSlug);
     riotId = `${gameName}#${tagLine}`;
-    const api =
-      process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
-      "http://127.0.0.1:3001";
-    const qs = new URLSearchParams({
-      riotId,
-      region: decodeURIComponent(region).toLowerCase(),
-    });
-    const res = await fetch(`${api}/api/dashboard?${qs}`, {
-      next: { revalidate: 60 },
-    });
-    if (res.ok) {
-      const data = await res.json();
-      const mains = (data.pool?.mains ?? []).slice(0, 3);
-      mainsLine =
-        mains.length > 0
-          ? mains
-              .map(
-                (m: { championName: string; winrate: number }) =>
-                  `${m.championName} ${m.winrate}%`,
-              )
-              .join(" · ")
-          : "Sin mains clasificados";
-      const trap = data.pool?.traps?.[0];
-      trapLine = trap
-        ? `Pick trampa: ${trap.championName} (${trap.winrate}% WR)`
-        : "Sin pick trampa destacado";
-      stopRule = data.tilt?.stopRule ?? stopRule;
-    }
+    const lines = describe(await loadProfile(riotId, platform));
+    mainsLine = lines.mainsLine;
+    trapLine = lines.trapLine;
+    stopRule = lines.stopRule;
   } catch {
-    /* fallback copy */
+    /* slug inválido: copy genérico */
   }
 
   return new ImageResponse(
@@ -79,7 +91,7 @@ export default async function OgImage({ params }: Props) {
             {riotId}
           </div>
           <div style={{ display: "flex", marginTop: 8, fontSize: 22, color: "#6B7280" }}>
-            {decodeURIComponent(region).toUpperCase()}
+            {platform.toUpperCase()}
           </div>
           <div style={{ display: "flex", marginTop: 28, fontSize: 22, color: "#111827" }}>
             Mains: {mainsLine}
