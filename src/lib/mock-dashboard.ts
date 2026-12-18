@@ -5,15 +5,16 @@ import {
   PATCH_DISPLAY,
   profileIconUrl,
 } from "./ddragon";
+import { PROFILE_ICON_IDS } from "./game-catalog";
 
 export const DEFAULT_RIOT_ID = "lolesvida#0000";
 export const DEFAULT_REGION = "la1";
 
 export const DEMO_PROFILES: { riotId: string; region: string; blurb: string }[] =
   [
-    { riotId: "lolesvida#0000", region: "la1", blurb: "Default · LAN" },
-    { riotId: "DemoPlayer#NA1", region: "na1", blurb: "Demo · NA" },
-    { riotId: "RiftScout#EUW", region: "euw1", blurb: "Demo · EUW" },
+    { riotId: "lolesvida#0000", region: "la1", blurb: "lolesvida#0000 · LAN" },
+    { riotId: "Faker#KR1", region: "kr", blurb: "Faker#KR1 · KR" },
+    { riotId: "Caps#EUW", region: "euw1", blurb: "Caps#EUW · EUW" },
   ];
 
 type ChampSeed = {
@@ -304,7 +305,9 @@ export function buildMockDashboard(
         ) / 10
       : 0;
 
-  const profileIconId = defaultProfile ? 4658 : 29 + (hash(cleaned) % 20);
+  const profileIconId = defaultProfile
+    ? 4658
+    : PROFILE_ICON_IDS[hash(`${cleaned}|${platform}`) % PROFILE_ICON_IDS.length];
   const summonerLevel = defaultProfile ? 53 : 30 + (hash(cleaned) % 120);
 
   return {
@@ -382,7 +385,7 @@ export function buildMockDashboard(
         recentKda: defaultProfile ? 2.7 : 2.1,
       },
       stopRule:
-        "Tu winrate cae a 36% en la 3ª partida seguida. Para después de 2 derrotas en <45 min.",
+        "Tu porcentaje de victorias cae a 36% en la 3ª partida seguida. Para después de 2 derrotas en menos de 45 min.",
     },
     challenges: {
       official: {

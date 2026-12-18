@@ -1,12 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { AssetIcon } from "@/components/AssetIcon";
 import { ChampRow, DashboardResponse } from "@/lib/api";
+import { wrBarClass, wrTextClass } from "@/lib/stats";
 
 type Props = { pool: DashboardResponse["pool"] };
-type MapFilter = "sr" | "aram";
+type MapFilter = "all" | "sr" | "aram";
+type SortKey = "games" | "winrate" | "kda" | "csPerMin";
+type SortDir = "asc" | "desc";
 
 function matchesFilter(row: ChampRow, filter: MapFilter) {
+  if (filter === "all") return true;
   if (filter === "aram") {
     return row.mapFocus === "ARAM" || (row.queues["ARAM"] ?? 0) > 0;
   }
@@ -42,24 +47,53 @@ function Pill({ kind }: { kind: string }) {
 }
 
 const FILTERS: { id: MapFilter; label: string }[] = [
+  { id: "all", label: "Todo" },
   { id: "sr", label: "Grieta" },
   { id: "aram", label: "ARAM" },
 ];
 
+const SORTS: { id: SortKey; label: string }[] = [
+  { id: "games", label: "Partidas" },
+  { id: "winrate", label: "WR%" },
+  { id: "kda", label: "KDA" },
+  { id: "csPerMin", label: "CS/min" },
+];
+
+function sortValue(row: ChampRow, key: SortKey): number {
+  if (key === "csPerMin") return row.csPerMin ?? -1;
+  return row[key];
+}
+
 export function PoolTable({ pool }: Props) {
   const [filter, setFilter] = useState<MapFilter>("sr");
+  const [sortKey, setSortKey] = useState<SortKey>("games");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
+
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) {
+      setSortDir((dir) => (dir === "desc" ? "asc" : "desc"));
+      return;
+    }
+    setSortKey(key);
+    setSortDir("desc");
+  }
 
   const rows = useMemo(() => {
     const ordered = [...pool.mains, ...pool.traps, ...pool.situational];
     const seen = new Set<number>();
+    const dir = sortDir === "asc" ? 1 : -1;
     return ordered
-      .filter((r) => {
-        if (seen.has(r.championId)) return false;
-        seen.add(r.championId);
-        return matchesFilter(r, filter);
+      .filter((row) => {
+        if (seen.has(row.championId)) return false;
+        seen.add(row.championId);
+        return matchesFilter(row, filter);
       })
-      .sort((a, b) => b.games - a.games || b.winrate - a.winrate);
-  }, [pool, filter]);
+      .sort((a, b) => {
+        const delta = sortValue(a, sortKey) - sortValue(b, sortKey);
+        if (delta !== 0) return delta * dir;
+        return b.games - a.games;
+      });
+  }, [pool, filter, sortKey, sortDir]);
 
   return (
     <div>
@@ -77,18 +111,18 @@ export function PoolTable({ pool }: Props) {
           role="group"
           aria-label="Filtro de mapa"
         >
-          {FILTERS.map((f) => (
+          {FILTERS.map((item) => (
             <button
-              key={f.id}
+              key={item.id}
               type="button"
-              onClick={() => setFilter(f.id)}
+              onClick={() => setFilter(item.id)}
               className={`rounded px-3 py-1.5 text-sm transition ${
-                filter === f.id
+                filter === item.id
                   ? "bg-[var(--accent)] text-white"
                   : "text-[var(--muted)] hover:text-[var(--text)]"
               }`}
             >
-              {f.label}
+              {item.label}
             </button>
           ))}
         </div>
@@ -104,57 +138,84 @@ export function PoolTable({ pool }: Props) {
             <thead className="border-b border-[var(--border)] text-[var(--muted)]">
               <tr>
                 <th className="px-2 py-2 font-medium sm:px-3">Campeón</th>
-                <th className="px-2 py-2 font-medium sm:px-3">Partidas</th>
-                <th className="px-2 py-2 font-medium sm:px-3">WR%</th>
-                <th className="px-2 py-2 font-medium sm:px-3">KDA</th>
-                <th className="px-2 py-2 font-medium sm:px-3">CS/min</th>
+                {SORTS.map((column) => {
+                  const active = sortKey === column.id;
+                  return (
+                    <th
+                      key={column.id}
+                      className="p-0 font-medium"
+                      aria-sort={
+                        active
+                          ? sortDir === "asc"
+                            ? "ascending"
+                            : "descending"
+                          : "none"
+                      }
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleSort(column.id)}
+                        className={`inline-flex w-full items-center gap-1 px-2 py-2 text-left sm:px-3 ${
+                          active ? "text-[var(--text)]" : "hover:text-[var(--text)]"
+                        }`}
+                      >
+                        {column.label}
+                        <span className="text-[10px] text-[var(--accent)]" aria-hidden>
+                          {active ? (sortDir === "desc" ? "↓" : "↑") : ""}
+                        </span>
+                      </button>
+                    </th>
+                  );
+                })}
                 <th className="px-2 py-2 font-medium sm:px-3">Tipo</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((c) => (
+              {rows.map((champ) => (
                 <tr
-                  key={c.championId}
+                  key={champ.championId}
                   className="border-b border-[var(--border)] last:border-0"
                 >
                   <td className="px-2 py-2.5 sm:px-3">
                     <div className="flex items-center gap-2">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={c.iconUrl}
-                        alt=""
-                        width={28}
-                        height={28}
-                        className="h-7 w-7 rounded-sm bg-[var(--bg)] object-cover"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).style.visibility =
-                            "hidden";
-                        }}
-                      />
+                      <AssetIcon src={champ.iconUrl} alt="" size={28} />
                       <div className="min-w-0">
                         <p className="truncate font-medium text-[var(--text)]">
-                          {c.championName}
+                          {champ.championName}
                         </p>
                         <p className="text-[11px] text-[var(--muted)]">
-                          M{c.masteryLevel} · {c.primaryQueue}
+                          M{champ.masteryLevel} · {champ.primaryQueue}
                         </p>
                       </div>
                     </div>
                   </td>
                   <td className="tabular px-2 py-2.5 text-[var(--text)] sm:px-3">
-                    {c.games}
-                  </td>
-                  <td className="tabular px-2 py-2.5 text-[var(--text)] sm:px-3">
-                    {c.winrate}%
-                  </td>
-                  <td className="tabular px-2 py-2.5 text-[var(--muted)] sm:px-3">
-                    {c.kda}
-                  </td>
-                  <td className="tabular px-2 py-2.5 text-[var(--muted)] sm:px-3">
-                    {c.csPerMin != null ? c.csPerMin.toFixed(1) : "—"}
+                    {champ.games}
                   </td>
                   <td className="px-2 py-2.5 sm:px-3">
-                    <Pill kind={c.classification} />
+                    <div className={`tabular ${wrTextClass(champ.winrate)}`}>
+                      {champ.winrate.toFixed(1)}%
+                    </div>
+                    <div
+                      className="mt-1 h-1 w-14 overflow-hidden rounded-full bg-[var(--border)]"
+                      aria-hidden
+                    >
+                      <div
+                        className={`h-full ${wrBarClass(champ.winrate)}`}
+                        style={{
+                          width: `${Math.max(0, Math.min(100, champ.winrate))}%`,
+                        }}
+                      />
+                    </div>
+                  </td>
+                  <td className="tabular px-2 py-2.5 text-[var(--muted)] sm:px-3">
+                    {champ.kda}
+                  </td>
+                  <td className="tabular px-2 py-2.5 text-[var(--muted)] sm:px-3">
+                    {champ.csPerMin != null ? champ.csPerMin.toFixed(1) : "—"}
+                  </td>
+                  <td className="px-2 py-2.5 sm:px-3">
+                    <Pill kind={champ.classification} />
                   </td>
                 </tr>
               ))}

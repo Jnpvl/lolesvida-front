@@ -19,11 +19,14 @@ import { PoolTable } from "./sections/PoolTable";
 import { TiltSection } from "./sections/TiltSection";
 import { ChallengesSection } from "./sections/ChallengesSection";
 import { PatchSection } from "./sections/PatchSection";
+import { HistorySection, type HistoryView } from "./sections/HistorySection";
+import { TeammatesCard } from "./sections/TeammatesSection";
 import { AdSlot } from "./AdSlot";
 
-type TabId = "pool" | "tilt" | "challenges" | "patch";
+type TabId = "historial" | "pool" | "tilt" | "challenges" | "patch";
 
 const TABS: { id: TabId; label: string }[] = [
+  { id: "historial", label: "Historial" },
   { id: "pool", label: "Pool real" },
   { id: "tilt", label: "Tilt y sesiones" },
   { id: "challenges", label: "Retos" },
@@ -58,7 +61,8 @@ export function DashboardView({
     code?: string;
   } | null>(null);
   const [loading, setLoading] = useState(Boolean(autoLoad && initialRiotId));
-  const [tab, setTab] = useState<TabId>("pool");
+  const [tab, setTab] = useState<TabId>("historial");
+  const [historyView, setHistoryView] = useState<HistoryView>("partidas");
   const [lastQuery, setLastQuery] = useState<{
     riotId: string;
     region: string;
@@ -98,6 +102,11 @@ export function DashboardView({
     void onSearch(initialRiotId, initialRegion, { pushUrl: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once for deep link / default
   }, [autoLoad, initialRiotId, initialRegion]);
+
+  const profileKey = data?.meta.puuid ?? "";
+  useEffect(() => {
+    setHistoryView("partidas");
+  }, [profileKey]);
 
   useEffect(() => {
     if (cooldownUntil <= Date.now()) return;
@@ -167,6 +176,7 @@ export function DashboardView({
               cooling={cooling}
               coolLeft={coolLeft}
               loading={loading}
+              onOpenProfile={(riotId, region) => onSearch(riotId, region)}
             />
 
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
@@ -179,6 +189,7 @@ export function DashboardView({
                     <button
                       key={t.id}
                       type="button"
+                      aria-pressed={tab === t.id}
                       onClick={() => setTab(t.id)}
                       className={`shrink-0 border-b-2 px-3 py-2 text-sm transition ${
                         tab === t.id
@@ -192,6 +203,15 @@ export function DashboardView({
                 </nav>
 
                 <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+                  {tab === "historial" && (
+                    <HistorySection
+                      key={data.meta.puuid}
+                      matches={data.matchHistory ?? []}
+                      teammates={data.teammates ?? []}
+                      view={historyView}
+                      onViewChange={setHistoryView}
+                    />
+                  )}
                   {tab === "pool" && <PoolTable pool={data.pool} />}
                   {tab === "tilt" && <TiltSection tilt={data.tilt} />}
                   {tab === "challenges" && (
@@ -204,6 +224,13 @@ export function DashboardView({
               </div>
 
               <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+                <TeammatesCard
+                  teammates={data.teammates ?? []}
+                  onShowAll={() => {
+                    setTab("historial");
+                    setHistoryView("companeros");
+                  }}
+                />
                 <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-4">
                   <p className="text-xs font-medium uppercase tracking-wide text-[var(--muted)]">
                     Regla de paro de tilt
@@ -216,7 +243,7 @@ export function DashboardView({
                     <span className="text-[var(--text)]">
                       {tiltLabel(data.tilt.tilt.indicator)}
                     </span>{" "}
-                    · score{" "}
+                    · puntaje{" "}
                     <span className="tabular">{data.tilt.tilt.score}</span>
                   </p>
                 </div>

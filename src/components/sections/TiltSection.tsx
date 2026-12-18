@@ -29,7 +29,7 @@ export function TiltSection({ tilt }: Props) {
             {tiltLabel(tilt.tilt.indicator)}
           </p>
           <p className="text-sm text-[var(--muted)]">
-            Score <span className="tabular">{tilt.tilt.score}</span>/100 · WR{" "}
+            Puntaje <span className="tabular">{tilt.tilt.score}</span>/100 · WR{" "}
             <span className="tabular">{tilt.tilt.recentWinrate}</span>% · KDA{" "}
             <span className="tabular">{tilt.tilt.recentKda}</span>
           </p>
@@ -100,7 +100,7 @@ export function TiltSection({ tilt }: Props) {
                     <span className="text-[var(--muted)]">{h.label}</span>
                     <br />
                     <span className="tabular">
-                      {h.winrate}% · {h.games}g
+                      {h.winrate}% · {h.games} part.
                     </span>
                   </li>
                 ))}
