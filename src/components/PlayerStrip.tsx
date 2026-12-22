@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { DashboardResponse } from "@/lib/api";
 import { profileIconUrl } from "@/lib/ddragon";
@@ -110,9 +111,12 @@ export function PlayerStrip({
               <span className="text-sm text-[var(--muted)]">
                 {regionLabel(data.meta.region)}
               </span>
-              <span className="rounded border border-[var(--accent)]/25 bg-[var(--accent)]/10 px-1.5 py-0.5 text-[11px] font-medium tabular text-[var(--accent)]">
+              <Link
+                href="/patch"
+                className="rounded border border-[var(--accent)]/25 bg-[var(--accent)]/10 px-1.5 py-0.5 text-[11px] font-medium tabular text-[var(--accent)] hover:border-[var(--accent)]/50"
+              >
                 Parche {data.meta.patchVersion}
-              </span>
+              </Link>
             </div>
             <p className="text-sm text-[var(--muted)]">{summary}</p>
           </div>
