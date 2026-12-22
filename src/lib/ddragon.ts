@@ -19,3 +19,9 @@ export function itemIconUrl(itemId: number): string {
 export function spellIconUrl(spellKey: string): string {
   return `${CDN}/img/spell/${spellKey}.png`;
 }
+
+/** Perk / rune art lives outside the versioned champion CDN folder. */
+export function runeIconUrl(perkPath: string): string {
+  const clean = perkPath.replace(/^\/+/, "");
+  return `https://ddragon.leagueoflegends.com/cdn/img/${clean}`;
+}
