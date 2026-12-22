@@ -150,18 +150,7 @@ export function DashboardView({
 
   return (
     <div className="min-h-[70vh]">
-      <AppHeader>
-        <DashboardSearch
-          onSearch={(id, region) => onSearch(id, region)}
-          loading={loading || refreshing}
-          compact
-          showLibrary
-          currentRiotId={data?.meta.riotId ?? lastQuery?.riotId}
-          currentRegion={data?.meta.region ?? lastQuery?.region}
-          initialRiotId={lastQuery?.riotId ?? initialRiotId}
-          initialRegion={lastQuery?.region ?? initialRegion}
-        />
-      </AppHeader>
+      <AppHeader />
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         {!data && !loading && !error && (
