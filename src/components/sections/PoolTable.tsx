@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AssetIcon } from "@/components/AssetIcon";
 import { ChampRow, DashboardResponse } from "@/lib/api";
+import { championPath } from "@/lib/champion-path";
 import { wrBarClass, wrTextClass } from "@/lib/stats";
 
 type Props = { pool: DashboardResponse["pool"] };
@@ -177,7 +179,10 @@ export function PoolTable({ pool }: Props) {
                   className="border-b border-[var(--border)] last:border-0"
                 >
                   <td className="px-2 py-2.5 sm:px-3">
-                    <div className="flex items-center gap-2">
+                    <Link
+                      href={championPath(champ.championKey)}
+                      className="flex items-center gap-2 hover:text-[var(--accent)]"
+                    >
                       <AssetIcon src={champ.iconUrl} alt="" size={28} />
                       <div className="min-w-0">
                         <p className="truncate font-medium text-[var(--text)]">
@@ -187,7 +192,7 @@ export function PoolTable({ pool }: Props) {
                           M{champ.masteryLevel} · {champ.primaryQueue}
                         </p>
                       </div>
-                    </div>
+                    </Link>
                   </td>
                   <td className="tabular px-2 py-2.5 text-[var(--text)] sm:px-3">
                     {champ.games}

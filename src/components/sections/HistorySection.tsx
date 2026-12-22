@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { AssetIcon } from "@/components/AssetIcon";
 import { RiotLink } from "@/components/RiotLink";
 import { WinLossBar } from "@/components/WinLossBar";
 import { TeammatesList } from "@/components/sections/TeammatesSection";
+import { championPath } from "@/lib/champion-path";
 import {
   championIconUrl,
   itemIconUrl,
@@ -100,11 +102,13 @@ function ScoreLine({ player }: { player: MatchParticipant }) {
         player.isSelf ? "bg-[var(--accent)]/10" : ""
       }`}
     >
-      <AssetIcon
-        src={championIconUrl(player.championKey)}
-        alt={player.championName}
-        size={28}
-      />
+      <Link href={championPath(player.championKey)} className="shrink-0">
+        <AssetIcon
+          src={championIconUrl(player.championKey)}
+          alt={player.championName}
+          size={28}
+        />
+      </Link>
       <div className="min-w-0">
         <RiotLink
           region={player.region}
@@ -113,7 +117,12 @@ function ScoreLine({ player }: { player: MatchParticipant }) {
             player.isSelf ? "font-medium text-[var(--text)]" : "text-[var(--text)]"
           }`}
         />
-        <p className="text-[11px] text-[var(--muted)]">{player.championName}</p>
+        <Link
+          href={championPath(player.championKey)}
+          className="text-[11px] text-[var(--muted)] hover:text-[var(--accent)]"
+        >
+          {player.championName}
+        </Link>
       </div>
       <p className="tabular text-right text-[11px] text-[var(--muted)]">
         <span className="text-[var(--text)]">
@@ -188,14 +197,21 @@ function MatchRow({ match }: { match: MatchHistoryMatch }) {
       style={{ borderLeftColor: match.win ? "var(--good)" : "var(--bad)" }}
     >
       <div className="flex gap-3 py-3 pl-3 pr-1">
-        <AssetIcon
-          src={championIconUrl(match.championKey)}
-          alt={match.championName}
-          size={40}
-        />
+        <Link href={championPath(match.championKey)} className="shrink-0">
+          <AssetIcon
+            src={championIconUrl(match.championKey)}
+            alt={match.championName}
+            size={40}
+          />
+        </Link>
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <p className="text-sm font-medium text-[var(--text)]">{match.championName}</p>
+            <Link
+              href={championPath(match.championKey)}
+              className="text-sm font-medium text-[var(--text)] hover:text-[var(--accent)]"
+            >
+              {match.championName}
+            </Link>
             <p className={`text-xs ${match.win ? "text-[var(--good)]" : "text-[var(--bad)]"}`}>
               {result}
             </p>

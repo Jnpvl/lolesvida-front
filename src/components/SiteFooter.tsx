@@ -29,12 +29,12 @@ export function SiteFooter() {
             Riot Legal Jibber Jabber
           </a>
         </div>
-        <p className="max-w-4xl leading-relaxed">
-          This product isn&apos;t endorsed by Riot Games and doesn&apos;t reflect
-          the views or opinions of Riot Games or anyone officially involved in
-          producing or managing Riot Games properties. Riot Games, and all
-          associated properties are trademarks or registered trademarks of Riot
-          Games, Inc.
+        <p className="max-w-4xl text-xs leading-relaxed text-[var(--muted)]">
+          lolesvida no está respaldado por Riot Games y no refleja los puntos de
+          vista ni las opiniones de Riot Games ni de nadie oficialmente
+          involucrado en la producción o gestión de las propiedades de Riot
+          Games. Riot Games y todas las propiedades asociadas son marcas
+          comerciales o marcas registradas de Riot Games, Inc.
         </p>
       </div>
     </footer>
