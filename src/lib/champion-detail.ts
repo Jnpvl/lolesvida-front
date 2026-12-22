@@ -522,8 +522,14 @@ function roleBuild(champ: CatalogChamp, override?: DetailOverride): ChampionBuil
 }
 
 export function getChampionDetail(championKey: string): ChampionDetail | null {
-  const champ = CHAMP_BY_KEY[championKey];
-  if (!champ) return null;
+  const champ =
+    CHAMP_BY_KEY[championKey] ??
+    ({
+      id: 0,
+      name: championKey,
+      key: championKey,
+      role: "Mid",
+    } satisfies CatalogChamp);
 
   const meta = getMetaRow(champ.key);
   const override = OVERRIDES[champ.key];

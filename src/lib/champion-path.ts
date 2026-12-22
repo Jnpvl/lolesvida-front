@@ -17,7 +17,11 @@ export function resolveChampionKey(slug: string): string | null {
   const byName = CHAMPS.find(
     (champ) => champ.name.replace(/[\s'_.-]/g, "").toLowerCase() === compact,
   );
-  return byName?.key ?? null;
+  if (byName) return byName.key;
+
+  // Live Riot profiles can deep-link any Data Dragon key (e.g. Aatrox, MonkeyKing).
+  if (/^[A-Za-z][A-Za-z0-9]+$/.test(raw)) return raw;
+  return null;
 }
 
 export function championPath(championKey: string): string {

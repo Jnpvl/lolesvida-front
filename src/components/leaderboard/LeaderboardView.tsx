@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { AssetIcon } from "@/components/AssetIcon";
+import { DataSourceBadge } from "@/components/DataSourceBadge";
 import { WinLossBar } from "@/components/WinLossBar";
 import { championPath } from "@/lib/champion-path";
 import {
@@ -15,6 +16,7 @@ import {
   tierFilterValue,
   type LeaderboardQueue,
   type LeaderboardRegion,
+  type LeaderboardRow,
   type LeaderboardTierFilter,
 } from "@/lib/leaderboard";
 import { tierEmblemUrl } from "@/lib/ranks";
@@ -33,18 +35,55 @@ export function LeaderboardView() {
   const [queue, setQueue] = useState<LeaderboardQueue>("Solo/Duo");
   const [tier, setTier] = useState<LeaderboardTierFilter>("Todos");
   const [query, setQuery] = useState("");
+  const [sourceRows, setSourceRows] = useState<LeaderboardRow[]>(LEADERBOARD_ROWS);
+  const [usingMockData, setUsingMockData] = useState(true);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    const params = new URLSearchParams({ region, queue });
+    fetch(`/api/leaderboard?${params.toString()}`, { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("leaderboard");
+        return (await res.json()) as {
+          rows: LeaderboardRow[];
+          usingMockData: boolean;
+        };
+      })
+      .then((payload) => {
+        if (cancelled) return;
+        setSourceRows(payload.rows);
+        setUsingMockData(payload.usingMockData);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setSourceRows(
+          LEADERBOARD_ROWS.filter(
+            (row) => row.regionLabel === region && row.queue === queue,
+          ),
+        );
+        setUsingMockData(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [region, queue]);
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const tierValue = tierFilterValue(tier);
-    return LEADERBOARD_ROWS.filter((row) => {
+    return sourceRows.filter((row) => {
       if (row.regionLabel !== region) return false;
       if (row.queue !== queue) return false;
       if (tierValue && row.tier !== tierValue) return false;
       if (!q) return true;
       return row.riotId.toLowerCase().includes(q);
     }).sort((a, b) => a.position - b.position);
-  }, [region, queue, tier, query]);
+  }, [region, queue, tier, query, sourceRows]);
 
   return (
     <div className="min-h-screen">
@@ -55,8 +94,11 @@ export function LeaderboardView() {
             Clasificación
           </h1>
           <p className="mt-1 text-sm text-[var(--muted)]">
-            Leaderboard por región y cola · solo lectura demo
+            Leaderboard por región y cola
           </p>
+          <div className="mt-2">
+            <DataSourceBadge usingMockData={usingMockData} />
+          </div>
         </div>
 
         <div className="mb-4 flex max-w-full flex-col gap-3">
@@ -138,7 +180,11 @@ export function LeaderboardView() {
           </label>
         </div>
 
-        {rows.length === 0 ? (
+        {loading ? (
+          <p className="rounded-md border border-dashed border-[var(--border)] px-4 py-10 text-center text-sm text-[var(--muted)]">
+            Cargando clasificación…
+          </p>
+        ) : rows.length === 0 ? (
           <p className="rounded-md border border-dashed border-[var(--border)] px-4 py-10 text-center text-sm text-[var(--muted)]">
             Sin invocadores para estos filtros.
           </p>

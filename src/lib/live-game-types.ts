@@ -78,6 +78,8 @@ export type SpectatorParticipant = {
   spell2Id: number;
   teamId: 100 | 200;
   bot?: boolean;
+  championKey?: string;
+  championName?: string;
 };
 
 /**

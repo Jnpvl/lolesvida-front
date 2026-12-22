@@ -131,14 +131,12 @@ function leader(
   return a > b ? "a" : "b";
 }
 
-export function buildCompare(
-  aRiotId: string,
-  aRegion: string,
-  bRiotId: string,
-  bRegion: string,
+export function compareFromDashboards(
+  dashA: DashboardResponse,
+  dashB: DashboardResponse,
 ): CompareResult {
-  const a = sideFromDashboard(buildMockDashboard(aRiotId, aRegion));
-  const b = sideFromDashboard(buildMockDashboard(bRiotId, bRegion));
+  const a = sideFromDashboard(dashA);
+  const b = sideFromDashboard(dashB);
   return {
     a,
     b,
@@ -150,6 +148,18 @@ export function buildCompare(
       streak: leader(a.streakScore, b.streakScore),
     },
   };
+}
+
+export function buildCompare(
+  aRiotId: string,
+  aRegion: string,
+  bRiotId: string,
+  bRegion: string,
+): CompareResult {
+  return compareFromDashboards(
+    buildMockDashboard(aRiotId, aRegion),
+    buildMockDashboard(bRiotId, bRegion),
+  );
 }
 
 export const COMPARE_QUICK_PAIRS: Array<{

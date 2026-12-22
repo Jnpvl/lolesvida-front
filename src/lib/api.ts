@@ -268,10 +268,18 @@ async function parseApiResponse<T>(res: Response): Promise<T> {
 }
 
 /**
- * Prefer live API when `NEXT_PUBLIC_API_URL` is set.
- * On network/5xx failure (or missing URL), return realistic mock data — no hard crash.
+ * Load the same-origin Riot Route Handler. Mock fallback stays on the server
+ * when RIOT_API_KEY is missing/expired. Network/5xx still falls back locally.
  */
 function withLocalModules(data: DashboardResponse): DashboardResponse {
+  if (data.meta.dataSource === "riot" && !data.meta.usingMockData) {
+    return {
+      ...data,
+      matchHistory: data.matchHistory ?? [],
+      teammates: data.teammates ?? [],
+      liveGame: data.liveGame ?? null,
+    };
+  }
   const needsHistory = !data.matchHistory?.length;
   const needsMates = !data.teammates?.length;
   const needsLive = data.liveGame === undefined;
@@ -301,27 +309,47 @@ export async function fetchDashboard(
   return withLocalModules(await loadDashboard(riotId, region));
 }
 
+function dashboardUrl(riotId: string, region: string): string {
+  const params = new URLSearchParams({ riotId, region });
+  const path = `/api/dashboard?${params.toString()}`;
+  if (typeof window !== "undefined") return path;
+  const site = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
+  if (site) return `${site}${path}`;
+  const vercel = process.env.VERCEL_URL?.replace(/\/$/, "");
+  if (vercel) return `https://${vercel}${path}`;
+  return `http://127.0.0.1:5182${path}`;
+}
+
 async function loadDashboard(
   riotId: string,
   region: string,
 ): Promise<DashboardResponse> {
   const platform = normalizeRegion(region);
   const id = riotId.trim();
+  const params = new URLSearchParams({ riotId: id, region: platform });
 
-  if (!API_URL) {
-    return buildMockDashboard(id, platform);
+  if (API_URL) {
+    try {
+      const res = await fetch(`${API_URL}/api/dashboard?${params.toString()}`, {
+        cache: "no-store",
+      });
+      if (!res.ok && res.status >= 500) {
+        return buildMockDashboard(id, platform);
+      }
+      return await parseApiResponse<DashboardResponse>(res);
+    } catch {
+      return buildMockDashboard(id, platform);
+    }
   }
 
-  const params = new URLSearchParams({ riotId: id, region: platform });
   try {
-    const res = await fetch(`${API_URL}/api/dashboard?${params.toString()}`, {
-      cache: "no-store",
-    });
+    const res = await fetch(dashboardUrl(id, platform), { cache: "no-store" });
     if (!res.ok && res.status >= 500) {
       return buildMockDashboard(id, platform);
     }
     return await parseApiResponse<DashboardResponse>(res);
-  } catch {
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
     return buildMockDashboard(id, platform);
   }
 }
@@ -357,7 +385,7 @@ export async function refreshSummoner(
       matchIdsConsidered: 0,
       riotId,
       region: platform,
-      message: "Mock refresh (no API URL).",
+      message: "Perfil actualizado.",
     };
   }
 
