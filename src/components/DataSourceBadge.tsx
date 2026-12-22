@@ -1,30 +1,32 @@
-type Props = { usingMockData: boolean };
+type Props = {
+  usingMockData: boolean;
+  keyExpired?: boolean;
+};
 
-export function DataSourceBadge({ usingMockData }: Props) {
+export function DataSourceBadge({ usingMockData, keyExpired }: Props) {
   if (usingMockData) {
     return (
       <p
         role="status"
-        className="inline-flex flex-wrap items-center gap-2 text-xs text-[var(--warn)]"
+        className="inline-flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]"
       >
-        <span className="rounded-full bg-[var(--warn)]/15 px-2 py-0.5 font-medium">
-          Mock
+        <span className="rounded-full bg-[var(--warn)]/15 px-2 py-0.5 font-medium text-[var(--warn)]">
+          Modo demo (key pendiente/expirada)
         </span>
-        <span className="text-[var(--muted)]">
-          Datos de demostración (mock). Conecta la API cuando esté lista.
-        </span>
+        {keyExpired ? (
+          <span>La clave de Riot caducó. Mostramos datos de prueba.</span>
+        ) : null}
       </p>
     );
   }
   return (
     <p
       role="status"
-      className="inline-flex flex-wrap items-center gap-2 text-xs text-[var(--good)]"
+      className="inline-flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]"
     >
-      <span className="rounded-full bg-[var(--good)]/15 px-2 py-0.5 font-medium">
-        Riot API
+      <span className="rounded-full bg-[var(--good)]/15 px-2 py-0.5 font-medium text-[var(--good)]">
+        En vivo · Riot API
       </span>
-      <span className="text-[var(--muted)]">Datos en vivo desde Riot Games.</span>
     </p>
   );
 }

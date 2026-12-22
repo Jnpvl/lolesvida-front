@@ -51,8 +51,10 @@ function PlayerRow({ player }: { player: LivePlayer }) {
         </div>
         <div className="mt-1 flex items-center gap-2">
           <span className="w-12 shrink-0 text-[11px] text-[var(--muted)]">{player.role}</span>
-          <span className={`shrink-0 tabular text-[11px] ${wrTextClass(player.championWinrate)}`}>
-            {player.championGames} · {player.championWinrate.toFixed(1)}%
+          <span className={`shrink-0 tabular text-[11px] ${player.championGames > 0 ? wrTextClass(player.championWinrate) : "text-[var(--muted)]"}`}>
+            {player.championGames > 0
+              ? `${player.championGames} · ${player.championWinrate.toFixed(1)}%`
+              : "—"}
           </span>
           <span
             className="h-1 w-12 shrink-0 overflow-hidden rounded-full bg-[var(--border)]"

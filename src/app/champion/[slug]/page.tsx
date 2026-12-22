@@ -15,8 +15,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const key = resolveChampionKey(slug);
   const detail = key ? getChampionDetail(key) : null;
-  if (!detail) {
+  if (!key) {
     return { title: "Campeón" };
+  }
+  if (!detail) {
+    return { title: `${key} — build y counters` };
   }
   return {
     title: `${detail.championName} — build y counters`,

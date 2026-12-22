@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
-import { fetchDashboard, type DashboardResponse } from "@/lib/api";
+import { type DashboardResponse } from "@/lib/api";
 import { buildMockDashboard } from "@/lib/mock-dashboard";
+import { loadDashboardPayload } from "@/lib/riot/dashboard";
 import { parseRiotSlug } from "@/lib/summoner-url";
 
 export const size = { width: 1200, height: 630 };
@@ -34,10 +35,8 @@ async function loadProfile(
   riotId: string,
   region: string,
 ): Promise<DashboardResponse> {
-  const api = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
-  if (!api) return buildMockDashboard(riotId, region);
   try {
-    return await fetchDashboard(riotId, region);
+    return await loadDashboardPayload(riotId, region);
   } catch {
     return buildMockDashboard(riotId, region);
   }

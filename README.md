@@ -2,7 +2,7 @@
 
 Next.js App Router UI for **lolesvida** — post-game League of Legends analysis (pool real, tilt/sesiones, retos, impacto de parche). LoLNexus-minimal light/dark UI.
 
-Talks to Nest (`lolesvida-api`) via **`NEXT_PUBLIC_API_URL`**. If unset or the API is unreachable, the app **auto-falls back to realistic mock data** (no broken error wall).
+Uses Next.js Route Handlers (`/api/...`) on Vercel. Set **`RIOT_API_KEY`** server-only for live Riot data. If the key is missing, expired (`401/403`), or the handler fails, the app **falls back to realistic mock data** and shows `Modo demo (key pendiente/expirada)`. Optional **`NEXT_PUBLIC_API_URL`** still talks to Nest if you run it.
 
 ## Quick start
 
@@ -18,7 +18,8 @@ Default profile: **lolesvida#0000** · LAN (`la1`).
 
 | Env | Purpose |
 |-----|---------|
-| `NEXT_PUBLIC_API_URL` | Nest base URL (no trailing slash). Empty → mock-only. |
+| `RIOT_API_KEY` | Server-only Riot key for `/api/dashboard`, `/api/live`, `/api/compare`, `/api/leaderboard`, `/api/builds/[slug]`. Empty → demo. |
+| `NEXT_PUBLIC_API_URL` | Optional Nest base URL (no trailing slash). Empty → Route Handlers. |
 | `NEXT_PUBLIC_SITE_URL` | Canonical origin for OG / robots / sitemap |
 | `NEXT_PUBLIC_ADS_ENABLED` | Ad placeholders (default `false`) |
 | `RIOT_TXT_TOKEN` | Optional token for `GET /riot.txt` |

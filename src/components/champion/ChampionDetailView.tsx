@@ -14,6 +14,7 @@ import {
 import { championPath } from "@/lib/champion-path";
 import { itemIconUrl, PATCH_DISPLAY } from "@/lib/ddragon";
 import { wrTextClass } from "@/lib/stats";
+import { ChallengerBuildsPanel } from "./ChallengerBuildsPanel";
 
 function ItemRow({
   label,
@@ -213,6 +214,8 @@ export function ChampionDetailView({
         {personal ? (
           <PersonalBlock name={detail.championName} stats={personal} />
         ) : null}
+
+        <ChallengerBuildsPanel slug={detail.championKey} />
 
         <section className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
           <h2 className="mb-4 text-sm font-semibold text-[var(--text)]">

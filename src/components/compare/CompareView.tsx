@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { AssetIcon } from "@/components/AssetIcon";
+import { DataSourceBadge } from "@/components/DataSourceBadge";
 import { championPath } from "@/lib/champion-path";
 import {
   buildCompare,
@@ -195,17 +196,55 @@ export function CompareView() {
     { riotId: "Faker#KR1", region: "kr" },
   ]);
   const [hint, setHint] = useState<string | null>(null);
-
-  const result: CompareResult = useMemo(
-    () =>
-      buildCompare(
-        active[0].riotId,
-        active[0].region,
-        active[1].riotId,
-        active[1].region,
-      ),
-    [active],
+  const [loading, setLoading] = useState(true);
+  const [usingMockData, setUsingMockData] = useState(true);
+  const [result, setResult] = useState<CompareResult>(() =>
+    buildCompare(
+      DEFAULT_RIOT_ID,
+      DEFAULT_REGION,
+      "Faker#KR1",
+      "kr",
+    ),
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    const params = new URLSearchParams({
+      aRiotId: active[0].riotId,
+      aRegion: active[0].region,
+      bRiotId: active[1].riotId,
+      bRegion: active[1].region,
+    });
+    fetch(`/api/compare?${params.toString()}`, { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("compare");
+        return (await res.json()) as CompareResult & { usingMockData?: boolean };
+      })
+      .then((payload) => {
+        if (cancelled) return;
+        setResult(payload);
+        setUsingMockData(Boolean(payload.usingMockData));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setResult(
+          buildCompare(
+            active[0].riotId,
+            active[0].region,
+            active[1].riotId,
+            active[1].region,
+          ),
+        );
+        setUsingMockData(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [active]);
 
   function runCompare(nextA: PickerState, nextB: PickerState) {
     const idA = nextA.riotId.trim();
@@ -285,8 +324,11 @@ export function CompareView() {
             Comparar 1v1
           </h1>
           <p className="mt-1 text-sm text-[var(--muted)]">
-            Cara a cara con el generador determinista de perfiles
+            Dos invocadores lado a lado
           </p>
+          <div className="mt-2">
+            <DataSourceBadge usingMockData={usingMockData} />
+          </div>
         </div>
 
         <form onSubmit={onSubmit} className="space-y-3">
@@ -330,6 +372,10 @@ export function CompareView() {
             </p>
           ) : null}
         </form>
+
+        {loading ? (
+          <p className="mt-8 text-sm text-[var(--muted)]">Comparando…</p>
+        ) : null}
 
         <section className="mt-8 space-y-5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-5">
           <div className="grid gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
