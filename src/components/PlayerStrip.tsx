@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { DashboardResponse } from "@/lib/api";
-import { profileIconUrl } from "@/lib/ddragon";
 import { isFavorite, subscribeFavorites, toggleFavorite } from "@/lib/favorites";
 import type { MatchQueue } from "@/lib/history-types";
 import { regionLabel } from "@/lib/regions";
@@ -16,7 +15,6 @@ import {
   type Streak,
 } from "@/lib/stats";
 import { RankBadge } from "./RankBadge";
-import { DataSourceBadge } from "./DataSourceBadge";
 import { ShareActions } from "./ShareActions";
 import { WinLossBar } from "./WinLossBar";
 
@@ -25,16 +23,16 @@ type Props = {
   onRefresh: () => void;
   cooling: boolean;
   coolLeft: number;
-  loading: boolean;
   refreshing: boolean;
-  updatedAt: number | null;
 };
 
 function queueStreak(
   matches: DashboardResponse["matchHistory"],
   queue: MatchQueue,
 ): Streak | undefined {
-  const rows = (matches ?? []).filter((match) => match.queue === queue);
+  const rows = matches.filter(
+    (match) => match.queue === queue && !match.remake,
+  );
   if (rows.length === 0) return undefined;
   return streakOf(rows.map((match) => match.win));
 }
@@ -44,23 +42,14 @@ export function PlayerStrip({
   onRefresh,
   cooling,
   coolLeft,
-  loading,
   refreshing,
-  updatedAt,
 }: Props) {
-  const { solo, flex } = pickSoloFlex(data.rank ?? []);
+  const { solo, flex } = pickSoloFlex(data.rank);
   const [iconOk, setIconOk] = useState(true);
-  const iconSrc =
-    data.meta.profileIconUrl ||
-    (data.meta.profileIconId != null
-      ? profileIconUrl(data.meta.profileIconId)
-      : profileIconUrl(29));
-  const level = data.meta.summonerLevel ?? "—";
-  const summary =
-    data.meta.briefSummary ||
-    `${data.meta.matchCount} partidas · parche ${data.meta.patchVersion}`;
-  const recent = data.matchHistory ?? [];
+  const { meta } = data;
+  const recent = data.matchHistory.filter((match) => !match.remake);
   const recentSummary = summarizeMatches(recent);
+  const updatedAt = Date.parse(meta.lastUpdatedAt);
   const soloStreak = queueStreak(data.matchHistory, "Solo/Duo");
   const flexStreak = queueStreak(data.matchHistory, "Flex");
   const [favorite, setFavorite] = useState(false);
@@ -83,10 +72,10 @@ export function PlayerStrip({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 gap-3 sm:gap-4">
           <div className="relative shrink-0 pb-2">
-            {iconOk ? (
+            {iconOk && meta.profileIconUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={iconSrc}
+                src={meta.profileIconUrl}
                 alt=""
                 width={56}
                 height={56}
@@ -98,9 +87,11 @@ export function PlayerStrip({
                 ID
               </div>
             )}
-            <span className="absolute bottom-0 left-1/2 -translate-x-1/2 rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 text-[10px] font-medium tabular text-[var(--text)]">
-              {level}
-            </span>
+            {meta.summonerLevel !== null && (
+              <span className="absolute bottom-0 left-1/2 -translate-x-1/2 rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 text-[10px] font-medium tabular text-[var(--text)]">
+                {meta.summonerLevel}
+              </span>
+            )}
           </div>
 
           <div className="min-w-0 space-y-2">
@@ -111,14 +102,16 @@ export function PlayerStrip({
               <span className="text-sm text-[var(--muted)]">
                 {regionLabel(data.meta.region)}
               </span>
-              <Link
-                href="/patch"
-                className="rounded border border-[var(--accent)]/25 bg-[var(--accent)]/10 px-1.5 py-0.5 text-[11px] font-medium tabular text-[var(--accent)] hover:border-[var(--accent)]/50"
-              >
-                Parche {data.meta.patchVersion}
-              </Link>
+              {meta.patchVersion && (
+                <Link
+                  href="/patch"
+                  className="rounded border border-[var(--accent)]/25 bg-[var(--accent)]/10 px-1.5 py-0.5 text-[11px] font-medium tabular text-[var(--accent)] hover:border-[var(--accent)]/50"
+                >
+                  Parche {meta.patchVersion}
+                </Link>
+              )}
             </div>
-            <p className="text-sm text-[var(--muted)]">{summary}</p>
+            <p className="text-sm text-[var(--muted)]">{meta.briefSummary}</p>
           </div>
         </div>
 
@@ -131,7 +124,7 @@ export function PlayerStrip({
                 const next = toggleFavorite(data.meta.riotId, data.meta.region);
                 setFavorite(next.saved);
               }}
-              className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-sm ${
+              className={`inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-sm ${
                 favorite
                   ? "border-[var(--warn)]/50 bg-[var(--warn)]/10 text-[var(--text)]"
                   : "border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:border-[var(--accent)]"
@@ -143,9 +136,9 @@ export function PlayerStrip({
             <button
               type="button"
               onClick={onRefresh}
-              disabled={cooling || loading || refreshing}
+              disabled={cooling || refreshing}
               title={cooling ? `Disponible en ${coolLeft}s` : undefined}
-              className="h-9 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
+              className="h-10 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
             >
               {refreshing ? "Actualizando…" : "Actualizar"}
             </button>
@@ -154,7 +147,7 @@ export function PlayerStrip({
           <p className="min-h-4 text-[11px] text-[var(--muted)]">
             {refreshing
               ? "Actualizando…"
-              : clock != null && updatedAt != null
+              : clock != null
                 ? `${formatUpdatedAgo(updatedAt, clock)}${
                     cooling ? ` · disponible en ${coolLeft}s` : ""
                   }`
@@ -196,10 +189,6 @@ export function PlayerStrip({
           </div>
         )}
       </div>
-
-      <DataSourceBadge
-        usingMockData={data.meta.usingMockData || data.meta.dataSource === "mock"}
-      />
     </div>
   );
 }

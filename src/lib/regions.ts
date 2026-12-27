@@ -34,13 +34,11 @@ export function regionLabel(platform: string): string {
   return LABEL_BY_PLATFORM[key] ?? platform.toUpperCase();
 }
 
-export function normalizeRegion(input: string): string {
+/** Accepts a platform id (`la1`) or its label (`LAN`); null when unsupported. */
+export function parsePlatform(input: string): string | null {
   const raw = input.trim().toLowerCase();
-  const fromLabel = SEARCH_REGIONS.find(
-    (r) => r.label.toLowerCase() === raw || r.value === raw,
+  const match = SEARCH_REGIONS.find(
+    (region) => region.value === raw || region.label.toLowerCase() === raw,
   );
-  if (fromLabel) return fromLabel.value;
-  if (raw === "lan" || raw === "lan1") return "la1";
-  if (raw === "las" || raw === "las1") return "la2";
-  return raw;
+  return match?.value ?? null;
 }

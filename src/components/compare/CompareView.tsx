@@ -1,24 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { AssetIcon } from "@/components/AssetIcon";
-import { DataSourceBadge } from "@/components/DataSourceBadge";
+import { EmptyNotice, ErrorNotice } from "@/components/ErrorNotice";
+import { RegionSelect } from "@/components/RegionSelect";
+import { friendlyApiError, getJson, type FriendlyError } from "@/lib/api";
 import { championPath } from "@/lib/champion-path";
-import {
-  buildCompare,
-  COMPARE_QUICK_PAIRS,
-  type CompareMetricKey,
-  type CompareResult,
-  type CompareSide,
+import type {
+  CompareMetricKey,
+  CompareResult,
+  CompareSide,
 } from "@/lib/compare";
-import {
-  DEFAULT_REGION,
-  DEFAULT_RIOT_ID,
-} from "@/lib/mock-dashboard";
-import { SEARCH_REGIONS, regionLabel } from "@/lib/regions";
+import { regionLabel } from "@/lib/regions";
 import { wrTextClass } from "@/lib/stats";
+import { isRiotId } from "@/lib/summoner-url";
+
+type Comparison = CompareResult & { partial: boolean };
 
 type PickerState = {
   riotId: string;
@@ -40,20 +39,11 @@ function Picker({
         {label}
       </legend>
       <div className="mt-1 flex flex-col gap-2 sm:flex-row">
-        <select
-          aria-label={`Región ${label}`}
+        <RegionSelect
+          label={`Región ${label}`}
           value={value.region}
-          onChange={(event) =>
-            onChange({ ...value, region: event.target.value })
-          }
-          className="rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
-        >
-          {SEARCH_REGIONS.map((region) => (
-            <option key={region.value} value={region.value}>
-              {region.label}
-            </option>
-          ))}
-        </select>
+          onChange={(region) => onChange({ ...value, region })}
+        />
         <input
           type="text"
           aria-label={`Riot ID ${label}`}
@@ -62,18 +52,17 @@ function Picker({
             onChange({ ...value, riotId: event.target.value })
           }
           placeholder="Nombre#TAG"
-          className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--accent)]"
+          autoComplete="off"
+          spellCheck={false}
+          required
+          className="h-10 min-w-0 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-sm text-[var(--text)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--accent)] sm:flex-1"
         />
       </div>
     </fieldset>
   );
 }
 
-function metricBar(
-  aValue: number,
-  bValue: number,
-  leader: "a" | "b" | "tie",
-) {
+function metricBar(aValue: number, bValue: number, leader: "a" | "b" | "tie") {
   const total = Math.max(Math.abs(aValue) + Math.abs(bValue), 0.01);
   const aPct = Math.max(8, (Math.abs(aValue) / total) * 100);
   const bPct = Math.max(8, (Math.abs(bValue) / total) * 100);
@@ -101,7 +90,9 @@ function MetricRow({
       <div className="flex items-center justify-between gap-2 text-xs text-[var(--muted)]">
         <span
           className={`tabular ${
-            leader === "a" ? "font-medium text-[var(--accent)]" : "text-[var(--text)]"
+            leader === "a"
+              ? "font-medium text-[var(--accent)]"
+              : "text-[var(--text)]"
           }`}
         >
           {aText}
@@ -110,7 +101,9 @@ function MetricRow({
         <span className="uppercase tracking-wide">{label}</span>
         <span
           className={`tabular ${
-            leader === "b" ? "font-medium text-[var(--accent)]" : "text-[var(--text)]"
+            leader === "b"
+              ? "font-medium text-[var(--accent)]"
+              : "text-[var(--text)]"
           }`}
         >
           {leader === "b" ? "lidera · " : ""}
@@ -120,11 +113,11 @@ function MetricRow({
       <div className="flex h-2 overflow-hidden rounded-full bg-[var(--border)]">
         <div
           className={`h-full ${leader === "a" ? "bg-[var(--accent)]" : "bg-[var(--muted)]"}`}
-          style={{ width: `${bar.aPct / (bar.aPct + bar.bPct) * 100}%` }}
+          style={{ width: `${(bar.aPct / (bar.aPct + bar.bPct)) * 100}%` }}
         />
         <div
           className={`h-full ${leader === "b" ? "bg-[var(--accent)]" : "bg-[var(--muted)]/60"}`}
-          style={{ width: `${bar.bPct / (bar.aPct + bar.bPct) * 100}%` }}
+          style={{ width: `${(bar.bPct / (bar.aPct + bar.bPct)) * 100}%` }}
         />
       </div>
     </div>
@@ -140,7 +133,9 @@ function SideHeader({ side }: { side: CompareSide }) {
           {side.riotId}
         </p>
         <p className="text-[11px] text-[var(--muted)]">
-          {regionLabel(side.region)} · Nv. {side.summonerLevel}
+          {regionLabel(side.region)}{" "}
+          {side.summonerLevel !== null && ` · Nv. ${side.summonerLevel}`}
+          {` · ${side.games} partidas`}
         </p>
       </div>
     </div>
@@ -151,15 +146,21 @@ function TopChamps({ side, other }: { side: CompareSide; other: CompareSide }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {[side, other].map((player) => (
-        <div key={`${player.riotId}-${player.region}`}>
+        <div key={`${player.riotId}-${player.region}`} className="min-w-0">
           <p className="mb-2 truncate text-xs text-[var(--muted)]">
             Top 3 campeones · {player.riotId}
           </p>
+          {player.topChamps.length === 0 && (
+            <p className="text-sm text-[var(--muted)]">
+              Sin partidas recientes.
+            </p>
+          )}
           <ul className="space-y-1.5">
             {player.topChamps.map((champ) => (
               <li key={champ.championKey}>
                 <Link
                   href={championPath(champ.championKey)}
+                  prefetch={false}
                   className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-[var(--bg)]"
                 >
                   <AssetIcon src={champ.iconUrl} alt="" size={24} />
@@ -183,88 +184,106 @@ function TopChamps({ side, other }: { side: CompareSide; other: CompareSide }) {
 }
 
 export function CompareView() {
-  const [a, setA] = useState<PickerState>({
-    riotId: DEFAULT_RIOT_ID,
-    region: DEFAULT_REGION,
-  });
-  const [b, setB] = useState<PickerState>({
-    riotId: "Faker#KR1",
-    region: "kr",
-  });
-  const [active, setActive] = useState<PickerState[]>([
-    { riotId: DEFAULT_RIOT_ID, region: DEFAULT_REGION },
-    { riotId: "Faker#KR1", region: "kr" },
-  ]);
+  const [a, setA] = useState<PickerState>({ riotId: "", region: "la1" });
+  const [b, setB] = useState<PickerState>({ riotId: "", region: "la1" });
   const [hint, setHint] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [usingMockData, setUsingMockData] = useState(true);
-  const [result, setResult] = useState<CompareResult>(() =>
-    buildCompare(
-      DEFAULT_RIOT_ID,
-      DEFAULT_REGION,
-      "Faker#KR1",
-      "kr",
-    ),
-  );
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<FriendlyError | null>(null);
+  const [result, setResult] = useState<Comparison | null>(null);
+  const request = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    const params = new URLSearchParams({
-      aRiotId: active[0].riotId,
-      aRegion: active[0].region,
-      bRiotId: active[1].riotId,
-      bRegion: active[1].region,
-    });
-    fetch(`/api/compare?${params.toString()}`, { cache: "no-store" })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("compare");
-        return (await res.json()) as CompareResult & { usingMockData?: boolean };
-      })
-      .then((payload) => {
-        if (cancelled) return;
-        setResult(payload);
-        setUsingMockData(Boolean(payload.usingMockData));
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setResult(
-          buildCompare(
-            active[0].riotId,
-            active[0].region,
-            active[1].riotId,
-            active[1].region,
-          ),
-        );
-        setUsingMockData(true);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [active]);
+  useEffect(() => () => request.current?.abort(), []);
 
-  function runCompare(nextA: PickerState, nextB: PickerState) {
-    const idA = nextA.riotId.trim();
-    const idB = nextB.riotId.trim();
-    if (!idA.includes("#") || !idB.includes("#")) {
+  async function runCompare() {
+    if (!isRiotId(a.riotId) || !isRiotId(b.riotId)) {
       setHint("Usa el formato Nombre#TAG en ambos lados");
       return;
     }
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     setHint(null);
-    setActive([
-      { riotId: idA, region: nextA.region },
-      { riotId: idB, region: nextB.region },
-    ]);
+    setError(null);
+    setResult(null);
+    setLoading(true);
+    try {
+      const next = await getJson<Comparison>(
+        "/api/compare",
+        {
+          aRiotId: a.riotId.trim(),
+          aRegion: a.region,
+          bRiotId: b.riotId.trim(),
+          bRegion: b.region,
+        },
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      setResult(next);
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      setError(friendlyApiError(err));
+    }
+    setLoading(false);
   }
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    runCompare(a, b);
+    void runCompare();
   }
 
+  return (
+    <div className="min-h-screen">
+      <AppHeader />
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        <div className="mb-6">
+          <h1 className="text-xl font-semibold tracking-tight text-[var(--text)] sm:text-2xl">
+            Comparar 1v1
+          </h1>
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            Dos invocadores lado a lado con sus últimas 20 partidas de Solo/Duo,
+            Flex y ARAM
+          </p>
+        </div>
+
+        <form onSubmit={onSubmit} className="space-y-3">
+          <div className="flex flex-col gap-3 lg:flex-row">
+            <Picker label="Invocador A" value={a} onChange={setA} />
+            <Picker label="Invocador B" value={b} onChange={setB} />
+          </div>
+          <button
+            type="submit"
+            disabled={loading}
+            className="h-10 rounded-md bg-[var(--accent-solid)] px-4 text-sm font-medium text-white hover:bg-[var(--accent-solid-hover)] disabled:opacity-60"
+          >
+            {loading ? "Comparando…" : "Comparar"}
+          </button>
+          {hint && (
+            <p className="text-sm text-[var(--bad)]" role="alert">
+              {hint}
+            </p>
+          )}
+        </form>
+
+        <div className="mt-8">
+          {loading && (
+            <p role="status" className="text-sm text-[var(--muted)]">
+              Consultando a Riot…
+            </p>
+          )}
+          {error && (
+            <ErrorNotice error={error} onRetry={() => void runCompare()} />
+          )}
+          {!loading && !error && !result && (
+            <EmptyNotice>Escribe dos Riot ID para compararlos.</EmptyNotice>
+          )}
+          {result && <Results result={result} />}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function Results({ result }: { result: Comparison }) {
   const metrics: Array<{
     key: CompareMetricKey;
     label: string;
@@ -284,24 +303,24 @@ export function CompareView() {
     {
       key: "winrate",
       label: "WR%",
-      aText: `${result.a.winrate.toFixed(1)}%`,
-      bText: `${result.b.winrate.toFixed(1)}%`,
+      aText: result.a.games > 0 ? `${result.a.winrate.toFixed(1)}%` : "—",
+      bText: result.b.games > 0 ? `${result.b.winrate.toFixed(1)}%` : "—",
       aValue: result.a.winrate,
       bValue: result.b.winrate,
     },
     {
       key: "kda",
       label: "KDA",
-      aText: result.a.avgKda.toFixed(2),
-      bText: result.b.avgKda.toFixed(2),
+      aText: result.a.games > 0 ? result.a.avgKda.toFixed(2) : "—",
+      bText: result.b.games > 0 ? result.b.avgKda.toFixed(2) : "—",
       aValue: result.a.avgKda,
       bValue: result.b.avgKda,
     },
     {
       key: "cs",
       label: "CS/min",
-      aText: result.a.csPerMin.toFixed(1),
-      bText: result.b.csPerMin.toFixed(1),
+      aText: result.a.games > 0 ? result.a.csPerMin.toFixed(1) : "—",
+      bText: result.b.games > 0 ? result.b.csPerMin.toFixed(1) : "—",
       aValue: result.a.csPerMin,
       bValue: result.b.csPerMin,
     },
@@ -316,97 +335,40 @@ export function CompareView() {
   ];
 
   return (
-    <div className="min-h-screen">
-      <AppHeader />
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <div className="mb-6">
-          <h1 className="text-xl font-semibold tracking-tight text-[var(--text)] sm:text-2xl">
-            Comparar 1v1
-          </h1>
-          <p className="mt-1 text-sm text-[var(--muted)]">
-            Dos invocadores lado a lado
-          </p>
-          <div className="mt-2">
-            <DataSourceBadge usingMockData={usingMockData} />
-          </div>
+    <section className="space-y-5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-5">
+      {result.partial && (
+        <p role="status" className="text-sm text-[var(--warn)]">
+          Riot no entregó todas las partidas. Vuelve a comparar en un par de
+          minutos para completarlas.
+        </p>
+      )}
+      <div className="grid gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
+        <SideHeader side={result.a} />
+        <p className="text-center text-xs font-medium uppercase tracking-wide text-[var(--muted)]">
+          vs
+        </p>
+        <div className="sm:justify-self-end">
+          <SideHeader side={result.b} />
         </div>
+      </div>
 
-        <form onSubmit={onSubmit} className="space-y-3">
-          <div className="flex flex-col gap-3 lg:flex-row">
-            <Picker label="Invocador A" value={a} onChange={setA} />
-            <Picker label="Invocador B" value={b} onChange={setB} />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="submit"
-              className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:opacity-90"
-            >
-              Comparar
-            </button>
-            {COMPARE_QUICK_PAIRS.map((pair) => (
-              <button
-                key={pair.label}
-                type="button"
-                onClick={() => {
-                  const nextA = {
-                    riotId: pair.aRiotId,
-                    region: pair.aRegion,
-                  };
-                  const nextB = {
-                    riotId: pair.bRiotId,
-                    region: pair.bRegion,
-                  };
-                  setA(nextA);
-                  setB(nextB);
-                  runCompare(nextA, nextB);
-                }}
-                className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left text-xs text-[var(--muted)] hover:text-[var(--text)]"
-              >
-                {pair.label}
-              </button>
-            ))}
-          </div>
-          {hint ? (
-            <p className="text-sm text-[var(--bad)]" role="alert">
-              {hint}
-            </p>
-          ) : null}
-        </form>
+      <div className="space-y-4">
+        {metrics.map((metric) => (
+          <MetricRow
+            key={metric.key}
+            label={metric.label}
+            aText={metric.aText}
+            bText={metric.bText}
+            aValue={metric.aValue}
+            bValue={metric.bValue}
+            leader={result.leaders[metric.key]}
+          />
+        ))}
+      </div>
 
-        {loading ? (
-          <p className="mt-8 text-sm text-[var(--muted)]">Comparando…</p>
-        ) : null}
-
-        <section className="mt-8 space-y-5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-5">
-          <div className="grid gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
-            <SideHeader side={result.a} />
-            <p className="text-center text-xs font-medium uppercase tracking-wide text-[var(--muted)]">
-              vs
-            </p>
-            <div className="sm:justify-self-end">
-              <SideHeader side={result.b} />
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {metrics.map((metric) => (
-              <MetricRow
-                key={metric.key}
-                label={metric.label}
-                aText={metric.aText}
-                bText={metric.bText}
-                aValue={metric.aValue}
-                bValue={metric.bValue}
-                leader={result.leaders[metric.key]}
-              />
-            ))}
-          </div>
-
-          <div className="border-t border-[var(--border)] pt-4">
-            <TopChamps side={result.a} other={result.b} />
-          </div>
-        </section>
-      </main>
-    </div>
+      <div className="border-t border-[var(--border)] pt-4">
+        <TopChamps side={result.a} other={result.b} />
+      </div>
+    </section>
   );
 }

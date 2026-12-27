@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { AppHeader } from "@/components/AppHeader";
 import { DashboardView } from "@/components/DashboardView";
+import { regionLabel } from "@/lib/regions";
 import { siteUrl } from "@/lib/site-url";
 import { parseRiotSlug } from "@/lib/summoner-url";
 
@@ -9,14 +11,14 @@ type Props = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { region, riotSlug } = await params;
-  let title = "lolesvida";
+  let title = "Perfil";
   let description =
     "Resumen post-partida: pool real, tilt, retos e impacto de parche.";
   try {
     const { gameName, tagLine } = parseRiotSlug(riotSlug);
     const riotId = `${gameName}#${tagLine}`;
-    title = `${riotId} · ${region.toUpperCase()} | lolesvida`;
-    description = `Pool real, tilt/sesiones, retos y parche para ${riotId} (${region.toUpperCase()}).`;
+    title = `${riotId} · ${regionLabel(region)}`;
+    description = `Pool real, tilt/sesiones, retos y parche para ${riotId} (${regionLabel(region)}).`;
   } catch {
     /* keep defaults */
   }
@@ -35,7 +37,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       url: pageUrl,
       siteName: "lolesvida",
       type: "website",
-      locale: "es_ES",
+      locale: "es_MX",
       images: [
         {
           url: imageUrl,
@@ -56,31 +58,30 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function SummonerPage({ params }: Props) {
   const { region, riotSlug } = await params;
-  let gameName = "";
-  let tagLine = "";
+  let riotId: string;
   try {
-    ({ gameName, tagLine } = parseRiotSlug(riotSlug));
+    const { gameName, tagLine } = parseRiotSlug(riotSlug);
+    riotId = `${gameName}#${tagLine}`;
   } catch {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <h1 className="text-xl font-semibold text-[var(--text)]">
-          Enlace inválido
-        </h1>
-        <p className="mt-2 text-sm text-[var(--muted)]">
-          Usa el formato /summoner/región/Nombre-TAG
-        </p>
-      </main>
+      <div className="min-h-screen">
+        <AppHeader />
+        <main className="mx-auto max-w-3xl px-4 py-16 text-center">
+          <h1 className="text-xl font-semibold text-[var(--text)]">
+            Enlace inválido
+          </h1>
+          <p className="mt-2 text-sm text-[var(--muted)]">
+            Usa el formato /summoner/región/Nombre-TAG
+          </p>
+        </main>
+      </div>
     );
   }
 
-  const riotId = `${gameName}#${tagLine}`;
-
   return (
     <DashboardView
-      initialRiotId={riotId}
-      initialRegion={decodeURIComponent(region).toLowerCase()}
-      autoLoad
-      syncUrl
+      riotId={riotId}
+      region={decodeURIComponent(region).toLowerCase()}
     />
   );
 }

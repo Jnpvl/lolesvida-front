@@ -13,6 +13,11 @@ export function RolesPlayedCard({ matches }: { matches: MatchHistoryMatch[] }) {
       <p className="text-xs font-medium uppercase tracking-wide text-[var(--muted)]">
         Roles jugados
       </p>
+      {roles.every((role) => role.games === 0) && (
+        <p className="mt-3 text-sm text-[var(--muted)]">
+          Sin partidas recientes en la Grieta.
+        </p>
+      )}
       <ul className="mt-3 space-y-2.5">
         {roles.map((role) => (
           <li key={role.role}>
@@ -34,7 +39,7 @@ export function RolesPlayedCard({ matches }: { matches: MatchHistoryMatch[] }) {
               className="mt-1 h-1 overflow-hidden rounded-full bg-[var(--border)]"
               role="img"
               aria-label={`${role.role}: ${role.share}% de las partidas, ${
-                role.games === 0 ? "sin victorias" : `${role.winrate.toFixed(0)}% de victorias`
+                role.games === 0 ? "sin partidas" : `${role.winrate.toFixed(0)}% de victorias`
               }`}
             >
               <div

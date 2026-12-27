@@ -19,16 +19,13 @@ export type RiotLeagueEntry = {
   wins?: number;
   losses?: number;
   puuid?: string;
-  summonerId?: string;
 };
 
 export type RiotLeagueItem = {
   puuid?: string;
-  summonerId?: string;
   leaguePoints: number;
   wins: number;
   losses: number;
-  rank?: string;
 };
 
 export type RiotLeagueList = {
@@ -59,6 +56,12 @@ export type RiotChallengePlayer = {
   preferences?: { title?: string };
 };
 
+export type RiotChallengeConfig = {
+  id: number;
+  localizedNames?: Record<string, { name?: string }>;
+  thresholds?: Record<string, number>;
+};
+
 export type RiotSpectator = {
   gameId: number;
   gameStartTime: number;
@@ -83,6 +86,8 @@ export type RiotMatchParticipant = {
   riotId?: string;
   championId: number;
   championName: string;
+  /** Riot sets this on every participant of a remake. */
+  gameEndedInEarlySurrender?: boolean;
   kills: number;
   deaths: number;
   assists: number;
@@ -121,6 +126,7 @@ export type RiotMatch = {
     gameEndTimestamp?: number;
     queueId: number;
     participants: RiotMatchParticipant[];
+    teams?: Array<{ teamId: number; bans?: Array<{ championId: number }> }>;
   };
 };
 

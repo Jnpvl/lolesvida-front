@@ -1,89 +1,47 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { AssetIcon } from "@/components/AssetIcon";
-import { DataSourceBadge } from "@/components/DataSourceBadge";
+import { EmptyNotice, ErrorNotice } from "@/components/ErrorNotice";
+import { FilterGroup } from "@/components/FilterGroup";
 import { WinLossBar } from "@/components/WinLossBar";
 import { championPath } from "@/lib/champion-path";
+import { challengeTierEs } from "@/lib/labels";
 import {
-  formatLeaderboardTier,
   LEADERBOARD_QUEUES,
-  LEADERBOARD_REGIONS,
-  LEADERBOARD_ROWS,
   LEADERBOARD_TIERS,
-  tierFilterValue,
+  type LeaderboardPayload,
   type LeaderboardQueue,
-  type LeaderboardRegion,
-  type LeaderboardRow,
   type LeaderboardTierFilter,
 } from "@/lib/leaderboard";
 import { tierEmblemUrl } from "@/lib/ranks";
+import { SEARCH_REGIONS } from "@/lib/regions";
 import { buildSummonerPath } from "@/lib/summoner-url";
+import { useApi } from "@/lib/use-api";
 
-function filterButtonClass(active: boolean) {
-  return `rounded px-2.5 py-1.5 text-xs transition sm:px-3 sm:text-sm ${
-    active
-      ? "bg-[var(--accent)] text-white"
-      : "text-[var(--muted)] hover:text-[var(--text)]"
-  }`;
-}
+const QUEUE_OPTIONS = LEADERBOARD_QUEUES.map((queue) => ({
+  value: queue,
+  label: queue,
+}));
 
 export function LeaderboardView() {
-  const [region, setRegion] = useState<LeaderboardRegion>("LAN");
+  const [region, setRegion] = useState("la1");
   const [queue, setQueue] = useState<LeaderboardQueue>("Solo/Duo");
-  const [tier, setTier] = useState<LeaderboardTierFilter>("Todos");
+  const [tier, setTier] = useState<LeaderboardTierFilter>("ALL");
   const [query, setQuery] = useState("");
-  const [sourceRows, setSourceRows] = useState<LeaderboardRow[]>(LEADERBOARD_ROWS);
-  const [usingMockData, setUsingMockData] = useState(true);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    const params = new URLSearchParams({ region, queue });
-    fetch(`/api/leaderboard?${params.toString()}`, { cache: "no-store" })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("leaderboard");
-        return (await res.json()) as {
-          rows: LeaderboardRow[];
-          usingMockData: boolean;
-        };
-      })
-      .then((payload) => {
-        if (cancelled) return;
-        setSourceRows(payload.rows);
-        setUsingMockData(payload.usingMockData);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setSourceRows(
-          LEADERBOARD_ROWS.filter(
-            (row) => row.regionLabel === region && row.queue === queue,
-          ),
-        );
-        setUsingMockData(true);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [region, queue]);
+  const { data, error, loading, retry } = useApi<LeaderboardPayload>(
+    "/api/leaderboard",
+    { region, queue, tier },
+  );
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const tierValue = tierFilterValue(tier);
-    return sourceRows.filter((row) => {
-      if (row.regionLabel !== region) return false;
-      if (row.queue !== queue) return false;
-      if (tierValue && row.tier !== tierValue) return false;
-      if (!q) return true;
-      return row.riotId.toLowerCase().includes(q);
-    }).sort((a, b) => a.position - b.position);
-  }, [region, queue, tier, query, sourceRows]);
+    return (data?.rows ?? []).filter((row) =>
+      row.riotId.toLowerCase().includes(q),
+    );
+  }, [data, query]);
 
   return (
     <div className="min-h-screen">
@@ -94,110 +52,76 @@ export function LeaderboardView() {
             Clasificación
           </h1>
           <p className="mt-1 text-sm text-[var(--muted)]">
-            Leaderboard por región y cola
+            Los 40 mejores por región, cola y rango
           </p>
-          <div className="mt-2">
-            <DataSourceBadge usingMockData={usingMockData} />
-          </div>
         </div>
 
         <div className="mb-4 flex max-w-full flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs uppercase tracking-wide text-[var(--muted)]">
-              Región
-            </span>
-            <div
-              className="inline-flex max-w-full flex-wrap rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5"
-              role="group"
-              aria-label="Filtro de región"
-            >
-              {LEADERBOARD_REGIONS.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => setRegion(item)}
-                  className={filterButtonClass(region === item)}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs uppercase tracking-wide text-[var(--muted)]">
-              Cola
-            </span>
-            <div
-              className="inline-flex rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5"
-              role="group"
-              aria-label="Filtro de cola"
-            >
-              {LEADERBOARD_QUEUES.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => setQueue(item)}
-                  className={filterButtonClass(queue === item)}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs uppercase tracking-wide text-[var(--muted)]">
-              Tier
-            </span>
-            <div
-              className="inline-flex max-w-full flex-wrap rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5"
-              role="group"
-              aria-label="Filtro de tier"
-            >
-              {LEADERBOARD_TIERS.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => setTier(item)}
-                  className={filterButtonClass(tier === item)}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <label className="block max-w-md">
-            <span className="sr-only">Buscar Riot ID</span>
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar Riot ID…"
-              className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--accent)]"
-            />
-          </label>
+          <FilterGroup
+            label="Región"
+            options={SEARCH_REGIONS}
+            value={region}
+            onChange={setRegion}
+            showLabel
+          />
+          <FilterGroup
+            label="Cola"
+            options={QUEUE_OPTIONS}
+            value={queue}
+            onChange={setQueue}
+            showLabel
+          />
+          <FilterGroup
+            label="Rango"
+            options={LEADERBOARD_TIERS}
+            value={tier}
+            onChange={setTier}
+            showLabel
+          />
+          <input
+            type="search"
+            aria-label="Buscar Riot ID en la lista"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Buscar Riot ID en la lista…"
+            className="h-10 w-full max-w-md rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--accent)]"
+          />
         </div>
 
-        {loading ? (
-          <p className="rounded-md border border-dashed border-[var(--border)] px-4 py-10 text-center text-sm text-[var(--muted)]">
+        {loading && (
+          <p
+            role="status"
+            className="py-10 text-center text-sm text-[var(--muted)]"
+          >
             Cargando clasificación…
           </p>
-        ) : rows.length === 0 ? (
-          <p className="rounded-md border border-dashed border-[var(--border)] px-4 py-10 text-center text-sm text-[var(--muted)]">
-            Sin invocadores para estos filtros.
+        )}
+        {error && <ErrorNotice error={error} onRetry={retry} />}
+        {data?.partial && (
+          <p role="status" className="mb-3 text-sm text-[var(--muted)]">
+            Faltan jugadores porque Riot no entregó sus nombres. Vuelve en un
+            par de minutos para verlos.
           </p>
-        ) : (
+        )}
+        {data && rows.length === 0 && (
+          <EmptyNotice>
+            {data.rows.length === 0
+              ? "Riot no reporta jugadores en esta clasificación."
+              : "Nadie en la lista coincide con esa búsqueda."}
+          </EmptyNotice>
+        )}
+        {rows.length > 0 && (
           <div className="max-w-full overflow-x-auto rounded-md border border-[var(--border)] bg-[var(--surface)]">
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead className="border-b border-[var(--border)] text-[var(--muted)]">
                 <tr>
                   <th className="px-2 py-2.5 font-medium sm:px-3">#</th>
                   <th className="px-2 py-2.5 font-medium sm:px-3">Invocador</th>
-                  <th className="px-2 py-2.5 font-medium sm:px-3">Tier</th>
+                  <th className="px-2 py-2.5 font-medium sm:px-3">Rango</th>
                   <th className="px-2 py-2.5 font-medium sm:px-3">V / D</th>
-                  <th className="px-2 py-2.5 font-medium sm:px-3">Top 3</th>
+                  <th className="px-2 py-2.5 font-medium sm:px-3">
+                    Más maestría
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -214,7 +138,8 @@ export function LeaderboardView() {
                       <td className="px-2 py-2.5 sm:px-3">
                         <Link
                           href={buildSummonerPath(row.region, row.riotId)}
-                          className="font-medium text-[var(--text)] hover:text-[var(--accent)]"
+                          prefetch={false}
+                          className="inline-flex min-h-10 items-center font-medium text-[var(--text)] hover:text-[var(--accent)]"
                         >
                           {row.riotId}
                         </Link>
@@ -233,7 +158,7 @@ export function LeaderboardView() {
                           ) : null}
                           <div className="min-w-0 leading-tight">
                             <p className="truncate font-medium text-[var(--text)]">
-                              {formatLeaderboardTier(row.tier)}
+                              {challengeTierEs(row.tier)}
                             </p>
                             <p className="tabular text-[11px] text-[var(--muted)]">
                               {row.leaguePoints} LP
@@ -251,16 +176,20 @@ export function LeaderboardView() {
                       </td>
                       <td className="px-2 py-2.5 sm:px-3">
                         <div className="flex items-center gap-1">
-                          {row.topChamps.map((champ) => (
+                          {row.topChamps === null && (
+                            <span className="text-[var(--muted)]">—</span>
+                          )}
+                          {row.topChamps?.map((champ) => (
                             <Link
                               key={champ.championKey}
                               href={championPath(champ.championKey)}
+                              prefetch={false}
                               title={champ.championName}
                             >
                               <AssetIcon
                                 src={champ.iconUrl}
                                 alt={champ.championName}
-                                size={22}
+                                size={26}
                               />
                             </Link>
                           ))}

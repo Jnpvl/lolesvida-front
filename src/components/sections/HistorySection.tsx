@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AssetIcon } from "@/components/AssetIcon";
+import { FilterGroup } from "@/components/FilterGroup";
 import { RiotLink } from "@/components/RiotLink";
 import { WinLossBar } from "@/components/WinLossBar";
 import { TeammatesList } from "@/components/sections/TeammatesSection";
@@ -11,6 +12,7 @@ import {
   championIconUrl,
   itemIconUrl,
   spellIconUrl,
+  spellName,
 } from "@/lib/ddragon";
 import type {
   FrequentTeammate,
@@ -32,49 +34,34 @@ type QueueFilter = "all" | MatchQueue;
 type ResultFilter = "all" | "win" | "loss";
 export type HistoryView = "partidas" | "companeros";
 
-const FILTERS: { id: QueueFilter; label: string }[] = [
-  { id: "all", label: "Todas" },
-  { id: "Solo/Duo", label: "Solo/Duo" },
-  { id: "Flex", label: "Flex" },
-  { id: "ARAM", label: "ARAM" },
+const PAGE_SIZE = 20;
+
+const VIEWS: { value: HistoryView; label: string }[] = [
+  { value: "partidas", label: "Partidas" },
+  { value: "companeros", label: "Compañeros" },
 ];
 
-const RESULTS: { id: ResultFilter; label: string }[] = [
-  { id: "all", label: "Todas" },
-  { id: "win", label: "Victorias" },
-  { id: "loss", label: "Derrotas" },
+const FILTERS: { value: QueueFilter; label: string }[] = [
+  { value: "all", label: "Todas" },
+  { value: "Solo/Duo", label: "Solo/Duo" },
+  { value: "Flex", label: "Flex" },
+  { value: "ARAM", label: "ARAM" },
 ];
 
-function FilterGroup({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <div
-      className="inline-flex max-w-full rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5"
-      role="group"
-      aria-label={label}
-    >
-      {children}
-    </div>
-  );
-}
-
-function filterButtonClass(active: boolean) {
-  return `rounded px-2.5 py-1.5 text-xs transition sm:px-3 sm:text-sm ${
-    active
-      ? "bg-[var(--accent)] text-white"
-      : "text-[var(--muted)] hover:text-[var(--text)]"
-  }`;
-}
+const RESULTS: { value: ResultFilter; label: string }[] = [
+  { value: "all", label: "Todas" },
+  { value: "win", label: "Victorias" },
+  { value: "loss", label: "Derrotas" },
+];
 
 function ItemSlots({ items }: { items: number[] }) {
   const slots = [...items, 0, 0, 0, 0, 0, 0].slice(0, 6);
   return (
-    <div className="flex gap-1" aria-label="Objetos">
+    <div
+      className="flex gap-1"
+      role="img"
+      aria-label={`${items.length} ${items.length === 1 ? "objeto" : "objetos"} al final de la partida`}
+    >
       {slots.map((itemId, index) =>
         itemId > 0 ? (
           <AssetIcon
@@ -102,7 +89,11 @@ function ScoreLine({ player }: { player: MatchParticipant }) {
         player.isSelf ? "bg-[var(--accent)]/10" : ""
       }`}
     >
-      <Link href={championPath(player.championKey)} className="shrink-0">
+      <Link
+        href={championPath(player.championKey)}
+        prefetch={false}
+        className="shrink-0"
+      >
         <AssetIcon
           src={championIconUrl(player.championKey)}
           alt={player.championName}
@@ -145,8 +136,8 @@ function Scoreboard({ match }: { match: MatchHistoryMatch }) {
 
   return (
     <div className="grid min-w-[18rem] gap-4 border-t border-[var(--border)] bg-[var(--bg)]/60 px-3 py-3 sm:grid-cols-2">
-      <TeamColumn title="Equipo azul" won={blueWon} players={blue} />
-      <TeamColumn title="Equipo rojo" won={!blueWon} players={red} />
+      <TeamColumn title="Equipo azul" won={match.remake ? null : blueWon} players={blue} />
+      <TeamColumn title="Equipo rojo" won={match.remake ? null : !blueWon} players={red} />
     </div>
   );
 }
@@ -157,20 +148,25 @@ function TeamColumn({
   players,
 }: {
   title: string;
-  won: boolean;
+  /** Null for a remake: nobody wins. */
+  won: boolean | null;
   players: MatchParticipant[];
 }) {
   return (
     <div className="min-w-0">
       <p className="mb-1 flex items-baseline justify-between gap-2 text-[11px] uppercase tracking-wide text-[var(--muted)]">
         <span>{title}</span>
-        <span className={won ? "text-[var(--good)]" : "text-[var(--bad)]"}>
-          {won ? "Victoria" : "Derrota"}
-        </span>
+        {won === null ? (
+          <span>Remake</span>
+        ) : (
+          <span className={won ? "text-[var(--good)]" : "text-[var(--bad)]"}>
+            {won ? "Victoria" : "Derrota"}
+          </span>
+        )}
       </p>
       <div className="space-y-0.5">
-        {players.map((player) => (
-          <ScoreLine key={`${player.teamId}-${player.riotId}-${player.championKey}`} player={player} />
+        {players.map((player, index) => (
+          <ScoreLine key={index} player={player} />
         ))}
       </div>
     </div>
@@ -189,12 +185,16 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
 function MatchRow({ match }: { match: MatchHistoryMatch }) {
   const [open, setOpen] = useState(false);
   const ratio = kdaRatio(match.kills, match.deaths, match.assists);
-  const result = match.win ? "Victoria" : "Derrota";
+  const outcome = match.remake
+    ? { label: "Remake", text: "text-[var(--muted)]", border: "var(--border)" }
+    : match.win
+      ? { label: "Victoria", text: "text-[var(--good)]", border: "var(--good)" }
+      : { label: "Derrota", text: "text-[var(--bad)]", border: "var(--bad)" };
 
   return (
     <li
       className="border-l-[3px]"
-      style={{ borderLeftColor: match.win ? "var(--good)" : "var(--bad)" }}
+      style={{ borderLeftColor: outcome.border }}
     >
       <div className="flex gap-3 py-3 pl-3 pr-1">
         <Link href={championPath(match.championKey)} className="shrink-0">
@@ -212,9 +212,7 @@ function MatchRow({ match }: { match: MatchHistoryMatch }) {
             >
               {match.championName}
             </Link>
-            <p className={`text-xs ${match.win ? "text-[var(--good)]" : "text-[var(--bad)]"}`}>
-              {result}
-            </p>
+            <p className={`text-xs ${outcome.text}`}>{outcome.label}</p>
             <p className="text-[11px] text-[var(--muted)]">
               {match.queue} · {formatDuration(match.durationSeconds)} · {formatAgo(match.playedAt)}
             </p>
@@ -222,8 +220,13 @@ function MatchRow({ match }: { match: MatchHistoryMatch }) {
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
             <div className="flex items-center gap-3">
               <div className="flex shrink-0 flex-col gap-0.5">
-                {match.spells.map((spell) => (
-                  <AssetIcon key={spell} src={spellIconUrl(spell)} alt="" size={16} />
+                {match.spells.map((spell, index) => (
+                  <AssetIcon
+                    key={index}
+                    src={spell ? spellIconUrl(spell) : null}
+                    alt={spellName(spell)}
+                    size={16}
+                  />
                 ))}
               </div>
               <dl className="flex flex-wrap items-end gap-x-4 gap-y-1">
@@ -245,7 +248,7 @@ function MatchRow({ match }: { match: MatchHistoryMatch }) {
                 type="button"
                 aria-expanded={open}
                 onClick={() => setOpen((value) => !value)}
-                className="shrink-0 whitespace-nowrap px-1 text-xs font-medium text-[var(--accent)] hover:underline"
+                className="min-h-10 shrink-0 whitespace-nowrap px-2 text-xs font-medium text-[var(--accent)] hover:underline"
               >
                 {open ? "Ocultar" : "Ver detalle"}
               </button>
@@ -281,9 +284,10 @@ export function HistorySection({
     [matches, queue],
   );
   const resulted = useMemo(() => {
-    if (result === "win") return queued.filter((match) => match.win);
-    if (result === "loss") return queued.filter((match) => !match.win);
-    return queued;
+    if (result === "all") return queued;
+    return queued.filter(
+      (match) => !match.remake && match.win === (result === "win"),
+    );
   }, [queued, result]);
   const championOptions = useMemo(() => {
     const map = new Map<string, { key: string; name: string; games: number }>();
@@ -310,7 +314,14 @@ export function HistorySection({
         : resulted,
     [resulted, activeChampion],
   );
-  const summary = useMemo(() => summarizeMatches(visible), [visible]);
+  const counted = useMemo(
+    () => visible.filter((match) => !match.remake),
+    [visible],
+  );
+  const remakes = visible.length - counted.length;
+  const summary = useMemo(() => summarizeMatches(counted), [counted]);
+  const [shown, setShown] = useState(PAGE_SIZE);
+  useEffect(() => setShown(PAGE_SIZE), [queue, result, activeChampion]);
   const streakClass =
     summary.streak.count === 0
       ? "text-[var(--muted)]"
@@ -321,53 +332,26 @@ export function HistorySection({
   return (
     <div>
       <div className="mb-4 flex max-w-full flex-wrap items-center gap-2">
-        <FilterGroup label="Vista del historial">
-          <button
-            type="button"
-            aria-pressed={view === "partidas"}
-            onClick={() => onViewChange("partidas")}
-            className={filterButtonClass(view === "partidas")}
-          >
-            Partidas
-          </button>
-          <button
-            type="button"
-            aria-pressed={view === "companeros"}
-            onClick={() => onViewChange("companeros")}
-            className={filterButtonClass(view === "companeros")}
-          >
-            Compañeros
-          </button>
-        </FilterGroup>
-
+        <FilterGroup
+          label="Vista del historial"
+          options={VIEWS}
+          value={view}
+          onChange={onViewChange}
+        />
         {view === "partidas" && (
           <>
-            <FilterGroup label="Filtro de cola">
-              {FILTERS.map((filter) => (
-                <button
-                  key={filter.id}
-                  type="button"
-                  aria-pressed={queue === filter.id}
-                  onClick={() => setQueue(filter.id)}
-                  className={filterButtonClass(queue === filter.id)}
-                >
-                  {filter.label}
-                </button>
-              ))}
-            </FilterGroup>
-            <FilterGroup label="Filtro de resultado">
-              {RESULTS.map((filter) => (
-                <button
-                  key={filter.id}
-                  type="button"
-                  aria-pressed={result === filter.id}
-                  onClick={() => setResult(filter.id)}
-                  className={filterButtonClass(result === filter.id)}
-                >
-                  {filter.label}
-                </button>
-              ))}
-            </FilterGroup>
+            <FilterGroup
+              label="Filtro de cola"
+              options={FILTERS}
+              value={queue}
+              onChange={setQueue}
+            />
+            <FilterGroup
+              label="Filtro de resultado"
+              options={RESULTS}
+              value={result}
+              onChange={setResult}
+            />
           </>
         )}
       </div>
@@ -382,9 +366,9 @@ export function HistorySection({
             type="button"
             aria-pressed={activeChampion == null}
             onClick={() => setChampion(null)}
-            className={`shrink-0 rounded-full border px-2.5 py-1 text-xs ${
+            className={`min-h-10 shrink-0 rounded-full border px-3 text-xs ${
               activeChampion == null
-                ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                ? "border-[var(--accent-solid)] bg-[var(--accent-solid)] text-white"
                 : "border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]"
             }`}
           >
@@ -398,7 +382,7 @@ export function HistorySection({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setChampion(option.key)}
-                className={`inline-flex shrink-0 items-center gap-1 rounded-full border py-0.5 pl-0.5 pr-2 text-xs ${
+                className={`inline-flex shrink-0 items-center min-h-10 gap-1.5 rounded-full border pl-2 pr-3 text-xs ${
                   active
                     ? "border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--text)]"
                     : "border-[var(--border)] text-[var(--text)] hover:border-[var(--accent)]"
@@ -420,62 +404,83 @@ export function HistorySection({
         <TeammatesList teammates={teammates} />
       ) : (
         <>
-          <div className="grid gap-4 border-b border-[var(--border)] pb-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <p className="text-[11px] uppercase tracking-wide text-[var(--muted)]">
-                Resultado
-              </p>
-              <p className="mt-1 tabular text-base font-medium">
-                <span className="text-[var(--good)]">{summary.wins}V</span>
-                <span className="text-[var(--muted)]"> – </span>
-                <span className="text-[var(--bad)]">{summary.losses}D</span>
-              </p>
-              <p className={`tabular text-sm font-medium ${wrTextClass(summary.winrate)}`}>
-                {summary.winrate.toFixed(1)}%
-              </p>
-              <WinLossBar
-                wins={summary.wins}
-                losses={summary.losses}
-                showText={false}
-                className="mt-1 max-w-[12rem]"
-              />
+          {counted.length > 0 && (
+            <div className="grid gap-4 border-b border-[var(--border)] pb-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <p className="text-[11px] uppercase tracking-wide text-[var(--muted)]">
+                  Resultado
+                </p>
+                <p className="mt-1 tabular text-base font-medium">
+                  <span className="text-[var(--good)]">{summary.wins}V</span>
+                  <span className="text-[var(--muted)]"> – </span>
+                  <span className="text-[var(--bad)]">{summary.losses}D</span>
+                </p>
+                <p className={`tabular text-sm font-medium ${wrTextClass(summary.winrate)}`}>
+                  {summary.winrate.toFixed(1)}%
+                </p>
+                <WinLossBar
+                  wins={summary.wins}
+                  losses={summary.losses}
+                  showText={false}
+                  className="mt-1 max-w-[12rem]"
+                />
+              </div>
+              <div>
+                <p className="text-[11px] uppercase tracking-wide text-[var(--muted)]">
+                  KDA promedio
+                </p>
+                <p className="mt-1 tabular text-base font-medium text-[var(--text)]">
+                  {summary.avgKda.toFixed(2)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] uppercase tracking-wide text-[var(--muted)]">
+                  CS/min promedio
+                </p>
+                <p className="mt-1 tabular text-base font-medium text-[var(--text)]">
+                  {summary.avgCsPerMin.toFixed(1)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] uppercase tracking-wide text-[var(--muted)]">
+                  Racha reciente
+                </p>
+                <p className={`mt-1 text-base font-medium ${streakClass}`}>
+                  {formatStreak(summary.streak)}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-[11px] uppercase tracking-wide text-[var(--muted)]">
-                KDA promedio
-              </p>
-              <p className="mt-1 tabular text-base font-medium text-[var(--text)]">
-                {summary.avgKda.toFixed(2)}
-              </p>
-            </div>
-            <div>
-              <p className="text-[11px] uppercase tracking-wide text-[var(--muted)]">
-                CS/min promedio
-              </p>
-              <p className="mt-1 tabular text-base font-medium text-[var(--text)]">
-                {summary.avgCsPerMin.toFixed(1)}
-              </p>
-            </div>
-            <div>
-              <p className="text-[11px] uppercase tracking-wide text-[var(--muted)]">
-                Racha reciente
-              </p>
-              <p className={`mt-1 text-base font-medium ${streakClass}`}>
-                {formatStreak(summary.streak)}
-              </p>
-            </div>
-          </div>
+          )}
+
+          {remakes > 0 && (
+            <p className="mt-3 text-xs text-[var(--muted)]">
+              {remakes === 1
+                ? "1 remake aparece en la lista pero no cuenta en estas cifras."
+                : `${remakes} remakes aparecen en la lista pero no cuentan en estas cifras.`}
+            </p>
+          )}
 
           {visible.length === 0 ? (
             <p className="px-2 py-10 text-center text-sm text-[var(--muted)]">
-              No hay partidas con estos filtros.
+              {matches.length === 0
+                ? "Riot no reporta partidas recientes de Solo/Duo, Flex o ARAM."
+                : "No hay partidas con estos filtros."}
             </p>
           ) : (
             <ul className="divide-y divide-[var(--border)]">
-              {visible.map((match) => (
+              {visible.slice(0, shown).map((match) => (
                 <MatchRow key={match.matchId} match={match} />
               ))}
             </ul>
+          )}
+          {visible.length > shown && (
+            <button
+              type="button"
+              onClick={() => setShown((count) => count + PAGE_SIZE)}
+              className="mt-4 min-h-10 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-4 text-sm text-[var(--text)] hover:border-[var(--accent)]"
+            >
+              Ver más ({visible.length - shown})
+            </button>
           )}
         </>
       )}

@@ -46,10 +46,3 @@ export function retosLabel(level: string | null | undefined): string {
   const tier = challengeTierEs(level);
   return tier ? `Retos · ${tier}` : "Retos";
 }
-
-export function localizeTierWords(text: string): string {
-  return text.replace(
-    /\b(IRON|BRONZE|SILVER|GOLD|PLATINUM|EMERALD|DIAMOND|MASTER|GRANDMASTER|CHALLENGER)\b/gi,
-    (match) => TIER_ES[match.toUpperCase()] ?? match,
-  );
-}

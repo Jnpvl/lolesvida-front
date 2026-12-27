@@ -41,7 +41,7 @@ export function ShareActions({ data }: Props) {
         type="button"
         onClick={copyLink}
         aria-live="polite"
-        className="h-9 min-w-[9.25rem] rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] hover:border-[var(--accent)]"
+        className="h-10 min-w-[9.25rem] rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] hover:border-[var(--accent)]"
       >
         {copied ? "Enlace copiado" : "Compartir"}
       </button>
@@ -49,7 +49,7 @@ export function ShareActions({ data }: Props) {
         type="button"
         onClick={downloadPng}
         disabled={busy}
-        className="h-9 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
+        className="h-10 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
       >
         {busy ? "Generando…" : "Descargar tarjeta PNG"}
       </button>

@@ -1,9 +1,42 @@
+"use client";
+
+import { useMemo } from "react";
+import type { MatchHistoryMatch } from "@/lib/history-types";
+import { winrateOf } from "@/lib/stats";
 import { DashboardResponse } from "@/lib/api";
 import { tiltLabel } from "@/lib/labels";
 
-type Props = { tilt: DashboardResponse["tilt"] };
+type Props = {
+  tilt: DashboardResponse["tilt"];
+  matches: MatchHistoryMatch[];
+};
 
-export function TiltSection({ tilt }: Props) {
+/** Runs in the browser, so the hours follow the visitor's time zone. */
+function performanceByHour(matches: MatchHistoryMatch[]) {
+  const hours = new Map<number, { games: number; wins: number }>();
+  for (const match of matches) {
+    if (match.remake) continue;
+    const startedAt = Date.parse(match.playedAt) - match.durationSeconds * 1000;
+    const hour = new Date(startedAt).getHours();
+    const row = hours.get(hour) ?? { games: 0, wins: 0 };
+    row.games += 1;
+    if (match.win) row.wins += 1;
+    hours.set(hour, row);
+  }
+  const pad = (hour: number) => String(hour % 24).padStart(2, "0");
+  return [...hours.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([hour, row]) => ({
+      hour,
+      label: `${pad(hour)}:00–${pad(hour + 1)}:00`,
+      games: row.games,
+      winrate: winrateOf(row.wins, row.games - row.wins),
+    }));
+}
+
+export function TiltSection({ tilt, matches }: Props) {
+  const hours = useMemo(() => performanceByHour(matches), [matches]);
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const indicatorColor =
     tilt.tilt.indicator === "tilted"
       ? "text-[var(--bad)]"
@@ -17,7 +50,8 @@ export function TiltSection({ tilt }: Props) {
         Tilt y sesiones
       </h2>
       <p className="mt-1 text-sm text-[var(--muted)]">
-        Partidas con menos de 45 min entre ellas forman una sesión.
+        Una sesión termina cuando pasan más de 45 min entre el final de una
+        partida y el inicio de la siguiente. Los remakes no cuentan.
       </p>
 
       <div className="mt-5 flex flex-wrap gap-8">
@@ -25,14 +59,23 @@ export function TiltSection({ tilt }: Props) {
           <p className="text-xs uppercase tracking-wide text-[var(--muted)]">
             Tilt actual
           </p>
-          <p className={`text-3xl font-semibold ${indicatorColor}`}>
-            {tiltLabel(tilt.tilt.indicator)}
-          </p>
-          <p className="text-sm text-[var(--muted)]">
-            Puntaje <span className="tabular">{tilt.tilt.score}</span>/100 · WR{" "}
-            <span className="tabular">{tilt.tilt.recentWinrate}</span>% · KDA{" "}
-            <span className="tabular">{tilt.tilt.recentKda}</span>
-          </p>
+          {tilt.tilt.recentGames === 0 ? (
+            <p className="text-3xl font-semibold text-[var(--muted)]">
+              Sin datos
+            </p>
+          ) : (
+            <>
+              <p className={`text-3xl font-semibold ${indicatorColor}`}>
+                {tiltLabel(tilt.tilt.indicator)}
+              </p>
+              <p className="text-sm text-[var(--muted)]">
+                Últimas {tilt.tilt.recentGames} · puntaje{" "}
+                <span className="tabular">{tilt.tilt.score}</span>/100 · WR{" "}
+                <span className="tabular">{tilt.tilt.recentWinrate}</span>% ·
+                KDA <span className="tabular">{tilt.tilt.recentKda}</span>
+              </p>
+            </>
+          )}
         </div>
         <div>
           <p className="text-xs uppercase tracking-wide text-[var(--muted)]">
@@ -42,8 +85,8 @@ export function TiltSection({ tilt }: Props) {
             {tilt.sessionCount}
           </p>
           <p className="text-sm text-[var(--muted)]">
-            Longitud actual:{" "}
-            <span className="tabular">{tilt.currentSessionLength}</span>
+            Partidas en la última:{" "}
+            <span className="tabular">{tilt.lastSessionLength}</span>
           </p>
         </div>
       </div>
@@ -78,7 +121,7 @@ export function TiltSection({ tilt }: Props) {
                     />
                   </div>
                   <span className="w-24 text-right tabular text-[var(--text)]">
-                    {row.winrate}% ({row.games})
+                    {row.games > 0 ? `${row.winrate}% (${row.games})` : "—"}
                   </span>
                 </li>
               ))}
@@ -86,13 +129,18 @@ export function TiltSection({ tilt }: Props) {
           </div>
           <div>
             <h3 className="mb-2 text-sm font-medium text-[var(--text)]">
-              Rendimiento por hora
+              Rendimiento por hora de inicio
             </h3>
-            {tilt.performanceByHour.length === 0 ? (
-              <p className="text-sm text-[var(--muted)]">Sin muestras horarias.</p>
+            <p className="mb-2 text-xs text-[var(--muted)]">
+              Tu zona horaria: {timeZone}
+            </p>
+            {hours.length === 0 ? (
+              <p className="text-sm text-[var(--muted)]">
+                Sin muestras horarias.
+              </p>
             ) : (
-              <ul className="grid max-h-56 grid-cols-2 gap-2 overflow-y-auto text-sm sm:grid-cols-3">
-                {tilt.performanceByHour.map((h) => (
+              <ul className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+                {hours.map((h) => (
                   <li
                     key={h.hour}
                     className="border border-[var(--border)] px-2 py-1.5 text-[var(--text)]"

@@ -1,3 +1,5 @@
+import { isRiotId } from "./summoner-url";
+
 export type FavoriteProfile = {
   riotId: string;
   region: string;
@@ -36,7 +38,7 @@ export function loadFavorites(): FavoriteProfile[] {
     const parsed = JSON.parse(raw) as FavoriteProfile[];
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((item) => item?.riotId?.includes("#") && item?.region)
+      .filter((item) => isRiotId(String(item?.riotId)) && item?.region)
       .slice(0, MAX);
   } catch {
     return [];

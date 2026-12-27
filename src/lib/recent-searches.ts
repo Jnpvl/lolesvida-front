@@ -1,10 +1,13 @@
+import { isRiotId } from "./summoner-url";
+
 export type RecentSearch = {
   riotId: string;
   region: string;
   at: number;
 };
 
-const KEY = "riftledger.recentSearches";
+/** New key on purpose: the old one was filled with profiles nobody searched. */
+const KEY = "lolesvida.recentSearches";
 const MAX = 8;
 export const RECENT_VISIBLE = 5;
 
@@ -27,7 +30,7 @@ export function loadRecentSearches(): RecentSearch[] {
     const parsed = JSON.parse(raw) as RecentSearch[];
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((r) => r?.riotId?.includes("#") && r?.region)
+      .filter((r) => isRiotId(String(r?.riotId)) && r?.region)
       .slice(0, MAX);
   } catch {
     return [];

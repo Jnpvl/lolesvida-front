@@ -1,14 +1,15 @@
 import type { DashboardResponse } from "./api";
 import { championIconUrl } from "./ddragon";
-import { buildMockDashboard } from "./mock-dashboard";
-import { formatStreak, streakOf, winrateOf } from "./stats";
+import { formatStreak, summarizeMatches } from "./stats";
 import { formatTierRank, pickSoloFlex, type LeagueEntry } from "./ranks";
 
 export type CompareSide = {
   riotId: string;
   region: string;
-  profileIconUrl?: string;
-  summonerLevel: number;
+  profileIconUrl: string | null;
+  summonerLevel: number | null;
+  /** Matches behind the averages, remakes excluded. */
+  games: number;
   rankLabel: string;
   rankScore: number;
   winrate: number;
@@ -47,8 +48,8 @@ const TIER_SCORE: Record<string, number> = {
   EMERALD: 20,
   DIAMOND: 24,
   MASTER: 28,
-  GRANDMASTER: 30,
-  CHALLENGER: 32,
+  GRANDMASTER: 128,
+  CHALLENGER: 228,
 };
 
 const DIV_SCORE: Record<string, number> = {
@@ -68,33 +69,11 @@ function rankScore(entry?: LeagueEntry): number {
 
 function sideFromDashboard(data: DashboardResponse): CompareSide {
   const { solo } = pickSoloFlex(data.rank);
-  const pool = data.pool.all;
-  const wins = pool.reduce((n, row) => n + row.wins, 0);
-  const games = pool.reduce((n, row) => n + row.games, 0);
-  const weightedKda =
-    games > 0
-      ? pool.reduce((n, row) => n + row.kda * row.games, 0) / games
-      : 0;
-  const csRows = pool.filter((row) => row.csPerMin != null);
-  const csGames = csRows.reduce((n, row) => n + row.games, 0);
-  const csPerMin =
-    csGames > 0
-      ? csRows.reduce((n, row) => n + (row.csPerMin ?? 0) * row.games, 0) /
-        csGames
-      : 0;
+  const matches = data.matchHistory.filter((match) => !match.remake);
+  const summary = summarizeMatches(matches);
+  const { streak } = summary;
 
-  // Deterministic recent streak from pool winrates (demo).
-  const tiltWr = data.tilt.tilt.recentWinrate;
-  const streakBits = [tiltWr >= 50, tiltWr >= 48, tiltWr >= 52, tiltWr >= 45];
-  const streak = streakOf(streakBits);
-  const streakScore =
-    streak.count === 0
-      ? 0
-      : streak.kind === "win"
-        ? streak.count
-        : -streak.count;
-
-  const topChamps = [...pool]
+  const topChamps = [...data.pool.all]
     .sort((a, b) => b.games - a.games || b.winrate - a.winrate)
     .slice(0, 3)
     .map((row) => ({
@@ -109,16 +88,17 @@ function sideFromDashboard(data: DashboardResponse): CompareSide {
     riotId: data.meta.riotId,
     region: data.meta.region,
     profileIconUrl: data.meta.profileIconUrl,
-    summonerLevel: data.meta.summonerLevel ?? 30,
+    summonerLevel: data.meta.summonerLevel,
+    games: matches.length,
     rankLabel: formatTierRank(
       solo ?? { queueType: "RANKED_SOLO_5x5", tier: undefined },
     ),
     rankScore: rankScore(solo),
-    winrate: games > 0 ? winrateOf(wins, games - wins) : 0,
-    avgKda: Math.round(weightedKda * 100) / 100,
-    csPerMin: Math.round(csPerMin * 10) / 10,
+    winrate: summary.winrate,
+    avgKda: summary.avgKda,
+    csPerMin: summary.avgCsPerMin,
     streakLabel: formatStreak(streak),
-    streakScore,
+    streakScore: streak.kind === "win" ? streak.count : -streak.count,
     topChamps,
   };
 }
@@ -137,50 +117,18 @@ export function compareFromDashboards(
 ): CompareResult {
   const a = sideFromDashboard(dashA);
   const b = sideFromDashboard(dashB);
+  // A side without matches has no averages to win or lose with.
+  const played = (x: number, y: number) =>
+    a.games > 0 && b.games > 0 ? leader(x, y) : "tie";
   return {
     a,
     b,
     leaders: {
       rank: leader(a.rankScore, b.rankScore),
-      winrate: leader(a.winrate, b.winrate),
-      kda: leader(a.avgKda, b.avgKda),
-      cs: leader(a.csPerMin, b.csPerMin),
-      streak: leader(a.streakScore, b.streakScore),
+      winrate: played(a.winrate, b.winrate),
+      kda: played(a.avgKda, b.avgKda),
+      cs: played(a.csPerMin, b.csPerMin),
+      streak: played(a.streakScore, b.streakScore),
     },
   };
 }
-
-export function buildCompare(
-  aRiotId: string,
-  aRegion: string,
-  bRiotId: string,
-  bRegion: string,
-): CompareResult {
-  return compareFromDashboards(
-    buildMockDashboard(aRiotId, aRegion),
-    buildMockDashboard(bRiotId, bRegion),
-  );
-}
-
-export const COMPARE_QUICK_PAIRS: Array<{
-  label: string;
-  aRiotId: string;
-  aRegion: string;
-  bRiotId: string;
-  bRegion: string;
-}> = [
-  {
-    label: "lolesvida#0000 · LAN vs Faker#KR1 · KR",
-    aRiotId: "lolesvida#0000",
-    aRegion: "la1",
-    bRiotId: "Faker#KR1",
-    bRegion: "kr",
-  },
-  {
-    label: "lolesvida#0000 · LAN vs Caps#EUW · EUW",
-    aRiotId: "lolesvida#0000",
-    aRegion: "la1",
-    bRiotId: "Caps#EUW",
-    bRegion: "euw1",
-  },
-];

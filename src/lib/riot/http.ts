@@ -1,57 +1,60 @@
 import { NextResponse } from "next/server";
-import { RiotHttpError } from "./errors";
+import { parsePlatform } from "../regions";
+import {
+  invalidRegionError,
+  invalidRiotIdError,
+  RiotHttpError,
+} from "./errors";
 
+/** `revalidate: 0` marks partial data that a shared cache must not keep. */
 export function jsonWithCache<T>(
   body: T,
-  options?: { status?: number; revalidate?: number; retryAfter?: number },
+  { revalidate, swr = 0 }: { revalidate: number; swr?: number },
 ): NextResponse {
-  const revalidate = options?.revalidate ?? 60;
-  const headers = new Headers({
-    "Cache-Control": `public, s-maxage=${revalidate}, stale-while-revalidate=${revalidate * 2}`,
+  const cacheControl =
+    revalidate <= 0
+      ? "no-store"
+      : `public, s-maxage=${revalidate}${swr > 0 ? `, stale-while-revalidate=${swr}` : ""}`;
+  return NextResponse.json(body, {
+    headers: { "Cache-Control": cacheControl },
   });
-  if (options?.retryAfter != null) {
-    headers.set("Retry-After", String(options.retryAfter));
-  }
-  return NextResponse.json(body, { status: options?.status ?? 200, headers });
 }
 
 export function errorResponse(err: unknown): NextResponse {
+  const headers = new Headers({ "Cache-Control": "no-store" });
   if (err instanceof RiotHttpError) {
-    return jsonWithCache(
+    if (err.retryAfterSeconds != null) {
+      headers.set("Retry-After", String(err.retryAfterSeconds));
+    }
+    return NextResponse.json(
       {
         error: err.code,
         message: err.message,
         statusCode: err.status,
         retryAfterSeconds: err.retryAfterSeconds,
+        subject: err.subject,
       },
-      {
-        status: err.status,
-        revalidate: 0,
-        retryAfter: err.retryAfterSeconds,
-      },
+      { status: err.status, headers },
     );
   }
-  return jsonWithCache(
-    {
-      error: "internal_error",
-      message: err instanceof Error ? err.message : "Error interno",
-      statusCode: 500,
-    },
-    { status: 500, revalidate: 0 },
+  console.error(err);
+  return NextResponse.json(
+    { error: "internal_error", message: "Error interno.", statusCode: 500 },
+    { status: 500, headers },
   );
 }
 
-export function parseRiotId(value: string | null): {
-  gameName: string;
-  tagLine: string;
-  riotId: string;
-} | null {
+export function requireRiotId(value: string | null): string {
   const riotId = (value ?? "").trim();
   const hash = riotId.lastIndexOf("#");
-  if (hash <= 0 || hash === riotId.length - 1) return null;
-  return {
-    riotId,
-    gameName: riotId.slice(0, hash).trim(),
-    tagLine: riotId.slice(hash + 1).trim(),
-  };
+  const gameName = riotId.slice(0, Math.max(0, hash)).trim();
+  const tagLine = riotId.slice(hash + 1).trim();
+  if (hash <= 0 || !gameName || !tagLine) throw invalidRiotIdError();
+  return `${gameName}#${tagLine}`;
+}
+
+export function requirePlatform(value: string | null): string {
+  const platform = parsePlatform(value ?? "");
+  if (!platform) throw invalidRegionError();
+  return platform;
 }

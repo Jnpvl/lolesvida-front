@@ -12,8 +12,10 @@ export function DashboardSkeleton() {
     <div
       className="space-y-4"
       aria-busy="true"
-      aria-label="Cargando dashboard"
     >
+      <p role="status" className="text-sm text-[var(--muted)]">
+        Cargando partidas de Riot. La primera vez puede tardar unos segundos.
+      </p>
       <Block className="h-8 w-64" />
       <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
         <Block className="h-72" />

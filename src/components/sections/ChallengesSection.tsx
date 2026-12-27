@@ -1,86 +1,105 @@
-import { DashboardResponse } from "@/lib/api";
-import { challengeTierEs, localizeTierWords, retosLabel } from "@/lib/labels";
+import type { DashboardResponse } from "@/lib/api";
+import type { MatchHistoryMatch } from "@/lib/history-types";
+import { challengeTierEs } from "@/lib/labels";
+import { ChallengeCard } from "./ChallengeCard";
+import { CustomChallenges } from "./CustomChallenges";
 
-type Props = { challenges: DashboardResponse["challenges"] };
+type Props = {
+  challenges: DashboardResponse["challenges"];
+  matches: MatchHistoryMatch[];
+  riotId: string;
+  region: string;
+};
 
-export function ChallengesSection({ challenges }: Props) {
+export function ChallengesSection({
+  challenges,
+  matches,
+  riotId,
+  region,
+}: Props) {
   const { official, app } = challenges;
+  const counted = matches.filter((match) => !match.remake).length;
 
   return (
     <section>
       <h2 className="text-lg font-semibold text-[var(--text)]">Retos</h2>
       <p className="mt-1 text-sm text-[var(--muted)]">
-        Oficiales de Riot + retos propios enfocados en ganar.
+        Oficiales de Riot, de lolesvida y los tuyos.
       </p>
 
-      <div className="mt-5 rounded-md border border-[var(--border)] bg-[var(--bg)] px-4 py-4">
-        <p className="text-xs uppercase tracking-wide text-[var(--muted)]">
-          Oficiales Riot
-        </p>
-        <p className="mt-1 text-lg font-semibold text-[var(--text)]">
-          {retosLabel(official.totalLevel)}
-          {official.totalPoints != null && (
-            <span className="ml-2 text-base font-medium tabular text-[var(--muted)]">
-              {official.totalPoints.toLocaleString("es-MX")} pts
-            </span>
-          )}
-        </p>
-        {official.closestToNextTier.length === 0 ? (
-          <p className="mt-3 text-sm text-[var(--muted)]">
-            Sin progreso oficial disponible.
-          </p>
-        ) : (
-          <ul className="mt-3 space-y-2 text-sm text-[var(--muted)]">
-            {official.closestToNextTier.map((c) => (
-              <li key={c.challengeId}>
-                <span className="font-medium text-[var(--text)]">
-                  {challengeTierEs(c.level) || c.level}
-                </span>
-                {" · "}
-                p<span className="tabular">{c.percentile}</span>
-                {c.note ? ` — ${localizeTierWords(c.note)}` : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <CustomChallenges riotId={riotId} region={region} matches={matches} />
 
-      <h3 className="mt-6 text-sm font-medium text-[var(--text)]">
-        Retos de la app (ganar)
+      <h3 className="mt-8 text-sm font-medium text-[var(--text)]">
+        Retos de lolesvida
       </h3>
-      {app.length === 0 ? (
-        <p className="mt-2 text-sm text-[var(--muted)]">Sin retos sembrados.</p>
+      {counted === 0 ? (
+        <p className="mt-2 text-sm text-[var(--muted)]">
+          Sin partidas recientes para calcularlos.
+        </p>
       ) : (
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {app.map((c) => (
-            <div
-              key={c.slug}
-              className="border border-[var(--border)] px-3 py-3"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <p className="font-medium text-[var(--text)]">{c.name}</p>
-                <span
-                  className={`text-xs tabular ${
-                    c.completed ? "text-[var(--good)]" : "text-[var(--muted)]"
-                  }`}
-                >
-                  {c.completed ? "Hecho" : `${c.percent}%`}
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-[var(--muted)]">{c.description}</p>
-              <div className="mt-2 h-1 overflow-hidden rounded bg-[var(--border)]">
-                <div
-                  className="h-full bg-[var(--accent)]"
-                  style={{ width: `${Math.min(100, c.percent)}%` }}
-                />
-              </div>
-              <p className="mt-1 text-xs tabular text-[var(--muted)]">
-                {c.progress} / {c.target} {c.unit}
-              </p>
-            </div>
+          {app.map((row) => (
+            <ChallengeCard
+              key={row.slug}
+              name={row.name}
+              description={row.description}
+              detail={row.detail}
+              value={String(row.progress)}
+              target={String(row.target)}
+              unit={row.unit}
+              percent={row.percent}
+              completed={row.completed}
+            />
           ))}
         </div>
       )}
+
+      <div className="mt-8 rounded-md border border-[var(--border)] bg-[var(--bg)] px-4 py-4">
+        <h3 className="text-xs uppercase tracking-wide text-[var(--muted)]">
+          Oficiales de Riot
+        </h3>
+        {!official.available ? (
+          <p className="mt-2 text-sm text-[var(--muted)]">
+            Riot no entregó los retos oficiales de este perfil.
+          </p>
+        ) : (
+          <>
+            <p className="mt-1 text-lg font-semibold text-[var(--text)]">
+              {official.title}
+              {official.totalPoints !== null && (
+                <span className="ml-2 text-base font-medium tabular text-[var(--muted)]">
+                  {official.totalPoints.toLocaleString("es-MX")} pts
+                </span>
+              )}
+            </p>
+            {official.closestToNextTier.length === 0 ? (
+              <p className="mt-3 text-sm text-[var(--muted)]">
+                Sin retos cercanos al siguiente nivel.
+              </p>
+            ) : (
+              <>
+                <p className="mt-3 text-xs text-[var(--muted)]">
+                  Los más cercanos a subir de nivel:
+                </p>
+                <ul className="mt-2 space-y-2 text-sm text-[var(--muted)]">
+                  {official.closestToNextTier.map((row) => (
+                    <li key={row.challengeId}>
+                      <span className="font-medium text-[var(--text)]">
+                        {row.name}
+                      </span>{" "}
+                      · siguiente nivel {challengeTierEs(row.nextLevel)}:{" "}
+                      <span className="tabular">
+                        {row.value.toLocaleString("es-MX")} /{" "}
+                        {row.target.toLocaleString("es-MX")} ({row.percent}%)
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </>
+        )}
+      </div>
     </section>
   );
 }
