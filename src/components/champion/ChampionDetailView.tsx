@@ -23,7 +23,7 @@ export function ChampionDetailView({ champion, notes }: Props) {
     (change) => change.championKey === champion.key,
   );
   return (
-    <div className="min-h-screen">
+    <div>
       <AppHeader />
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
         <div className="flex flex-wrap items-start gap-4">

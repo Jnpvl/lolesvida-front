@@ -64,7 +64,7 @@ export default async function SummonerPage({ params }: Props) {
     riotId = `${gameName}#${tagLine}`;
   } catch {
     return (
-      <div className="min-h-screen">
+      <div>
         <AppHeader />
         <main className="mx-auto max-w-3xl px-4 py-16 text-center">
           <h1 className="text-xl font-semibold text-[var(--text)]">

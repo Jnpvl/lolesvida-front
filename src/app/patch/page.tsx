@@ -31,7 +31,7 @@ function SourceLink({ href }: { href: string }) {
 export default async function PatchPage() {
   const notes = await loadPatchNotes();
   return (
-    <div className="min-h-screen">
+    <div>
       <AppHeader />
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <div className="mb-6 max-w-3xl">
