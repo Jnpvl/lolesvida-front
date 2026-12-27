@@ -97,12 +97,6 @@ export function LeaderboardView() {
           </p>
         )}
         {error && <ErrorNotice error={error} onRetry={retry} />}
-        {data?.partial && (
-          <p role="status" className="mb-3 text-sm text-[var(--muted)]">
-            Faltan jugadores porque Riot no entregó sus nombres. Vuelve en un
-            par de minutos para verlos.
-          </p>
-        )}
         {data && rows.length === 0 && (
           <EmptyNotice>
             {data.rows.length === 0

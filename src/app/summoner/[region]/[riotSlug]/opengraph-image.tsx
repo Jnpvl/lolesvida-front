@@ -7,8 +7,6 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const alt = "Perfil de invocador en lolesvida";
 
-const OG_MATCHES = 20;
-
 type Props = {
   params: Promise<{ region: string; riotSlug: string }>;
 };
@@ -29,7 +27,6 @@ async function loadCard(region: string, riotSlug: string): Promise<Card> {
     if (!platform) return card;
     card.region = regionLabel(platform);
     const data = await loadDashboardPayload(card.riotId, platform, {
-      matchCount: OG_MATCHES,
       light: true,
     });
     card.riotId = data.meta.riotId;

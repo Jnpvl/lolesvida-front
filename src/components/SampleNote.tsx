@@ -9,8 +9,6 @@ export function SampleNote({ sample }: { sample: SampleInfo }) {
       <span className="tabular">{sample.players}</span> jugadores Retador de{" "}
       {regionLabel(sample.region)}. Es una muestra pequeña y no representa a
       todos los rangos.
-      {sample.partial &&
-        " Riot limitó las peticiones, así que está incompleta: vuelve en un par de minutos."}
     </p>
   );
 }

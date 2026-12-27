@@ -29,7 +29,6 @@ const WINDOW_LABELS: Record<ChallengeWindow, string> = {
   created: "Desde que lo creé",
   "10": "Últimas 10 partidas",
   "20": "Últimas 20 partidas",
-  "50": "Últimas 50 partidas",
 };
 
 const EMPTY: CustomChallengeInput = {

@@ -1,4 +1,8 @@
-import type { MatchHistoryMatch, MatchQueue } from "./history-types";
+import {
+  PROFILE_MATCHES,
+  type MatchHistoryMatch,
+  type MatchQueue,
+} from "./history-types";
 import { kdaRatio, winrateOf } from "./stats";
 import { bestWinStreak } from "./sessions";
 
@@ -21,9 +25,9 @@ type MetricInfo = {
 };
 
 export const METRICS: Record<ChallengeMetric, MetricInfo> = {
-  wins: { label: "Victorias", unit: "victorias", average: false, step: 1, max: 50 },
-  games: { label: "Partidas jugadas", unit: "partidas", average: false, step: 1, max: 50 },
-  winStreak: { label: "Victorias seguidas", unit: "seguidas", average: false, step: 1, max: 20 },
+  wins: { label: "Victorias", unit: "victorias", average: false, step: 1, max: PROFILE_MATCHES },
+  games: { label: "Partidas jugadas", unit: "partidas", average: false, step: 1, max: PROFILE_MATCHES },
+  winStreak: { label: "Victorias seguidas", unit: "seguidas", average: false, step: 1, max: PROFILE_MATCHES },
   winrate: { label: "Winrate mínimo", unit: "%", average: true, step: 1, max: 100 },
   kda: { label: "KDA mínimo", unit: "KDA", average: true, step: 0.1, max: 20 },
   csPerMin: { label: "CS/min mínimo", unit: "CS/min", average: true, step: 0.1, max: 15 },
@@ -31,7 +35,7 @@ export const METRICS: Record<ChallengeMetric, MetricInfo> = {
 };
 
 /** `created` counts matches finished after the reto was created. */
-export const WINDOWS = ["created", "10", "20", "50"] as const;
+export const WINDOWS = ["created", "10", "20"] as const;
 export type ChallengeWindow = (typeof WINDOWS)[number];
 
 export const MIN_AVERAGE_GAMES = 5;
@@ -82,6 +86,12 @@ function isChallenge(value: unknown): value is CustomChallenge {
   );
 }
 
+/** Retos saved when profiles loaded 55 matches may still use a 50-match window. */
+function withCurrentWindow(value: unknown): unknown {
+  const row = value as { window?: unknown } | null;
+  return row?.window === "50" ? { ...row, window: "20" } : value;
+}
+
 function loadStore(): Store {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
@@ -95,7 +105,7 @@ function loadStore(): Store {
 
 export function loadChallenges(riotId: string, region: string): CustomChallenge[] {
   const rows: unknown = loadStore()[profileKey(riotId, region)];
-  return Array.isArray(rows) ? rows.filter(isChallenge) : [];
+  return Array.isArray(rows) ? rows.map(withCurrentWindow).filter(isChallenge) : [];
 }
 
 /** False when the browser refused to store them. */

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { AssetIcon } from "@/components/AssetIcon";
 import { FilterGroup } from "@/components/FilterGroup";
 import { RiotLink } from "@/components/RiotLink";
@@ -33,8 +33,6 @@ import {
 type QueueFilter = "all" | MatchQueue;
 type ResultFilter = "all" | "win" | "loss";
 export type HistoryView = "partidas" | "companeros";
-
-const PAGE_SIZE = 20;
 
 const VIEWS: { value: HistoryView; label: string }[] = [
   { value: "partidas", label: "Partidas" },
@@ -320,8 +318,6 @@ export function HistorySection({
   );
   const remakes = visible.length - counted.length;
   const summary = useMemo(() => summarizeMatches(counted), [counted]);
-  const [shown, setShown] = useState(PAGE_SIZE);
-  useEffect(() => setShown(PAGE_SIZE), [queue, result, activeChampion]);
   const streakClass =
     summary.streak.count === 0
       ? "text-[var(--muted)]"
@@ -468,19 +464,10 @@ export function HistorySection({
             </p>
           ) : (
             <ul className="divide-y divide-[var(--border)]">
-              {visible.slice(0, shown).map((match) => (
+              {visible.map((match) => (
                 <MatchRow key={match.matchId} match={match} />
               ))}
             </ul>
-          )}
-          {visible.length > shown && (
-            <button
-              type="button"
-              onClick={() => setShown((count) => count + PAGE_SIZE)}
-              className="mt-4 min-h-10 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-4 text-sm text-[var(--text)] hover:border-[var(--accent)]"
-            >
-              Ver más ({visible.length - shown})
-            </button>
           )}
         </>
       )}
