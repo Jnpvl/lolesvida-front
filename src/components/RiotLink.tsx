@@ -1,26 +1,23 @@
 import Link from "next/link";
-import { buildSummonerPath } from "@/lib/summoner-url";
+import { buildSummonerPath, isRiotId } from "@/lib/summoner-url";
 
 type Props = {
   region: string;
-  riotId: string;
+  /** Null when Riot hides the player's name. */
+  riotId: string | null;
   className?: string;
 };
 
 export function RiotLink({ region, riotId, className }: Props) {
-  let href: string | null = null;
-  try {
-    href = buildSummonerPath(region, riotId);
-  } catch {
-    href = null;
+  if (!riotId || !isRiotId(riotId)) {
+    return <span className={className}>{riotId ?? "Jugador anónimo"}</span>;
   }
-
-  if (!href) {
-    return <span className={className}>{riotId}</span>;
-  }
-
   return (
-    <Link href={href} className={className}>
+    <Link
+      href={buildSummonerPath(region, riotId)}
+      prefetch={false}
+      className={className}
+    >
       {riotId}
     </Link>
   );

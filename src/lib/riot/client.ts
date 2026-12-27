@@ -1,8 +1,15 @@
-import { RiotHttpError, parseRetryAfter } from "./errors";
+import { unstable_cache } from "next/cache";
+import {
+  keyUnavailableError,
+  parseRetryAfter,
+  rateLimitedError,
+  RiotHttpError,
+} from "./errors";
 
 /**
  * Server-only Riot HTTP client.
  * Reads `RIOT_API_KEY` from the environment and never returns it to callers.
+ * Budgets stay under a development key (20 req/s, 100 req/2 min).
  */
 
 const WINDOW_MS = 120_000;
@@ -10,6 +17,11 @@ const WINDOW_LIMIT = 92;
 const SECOND_LIMIT = 18;
 const MAX_CONCURRENT = 4;
 const MAX_RETRIES = 2;
+/** Waiting longer than this would risk the function timeout, so fail with 429. */
+const MAX_WAIT_MS = 6_000;
+const REQUEST_TIMEOUT_MS = 10_000;
+const REJECTED_KEY_PAUSE_MS = 30_000;
+const MEMORY_MAX_ENTRIES = 1_500;
 
 type CacheEntry = { expires: number; value: unknown };
 
@@ -18,26 +30,21 @@ const inflight = new Map<string, Promise<unknown>>();
 const windowHits: number[] = [];
 let active = 0;
 const waiters: Array<() => void> = [];
-let keyExpired = false;
+let blockedUntil = 0;
+let rejectedKey: { key: string; until: number } | null = null;
 
-export type RiotKeyState = "live" | "pending" | "expired";
-
-export function riotApiKey(): string | null {
+function usableRiotKey(): string {
   const key = process.env.RIOT_API_KEY?.trim();
-  return key ? key : null;
+  if (!key) throw keyUnavailableError();
+  if (rejectedKey?.key === key && rejectedKey.until > Date.now()) {
+    throw keyUnavailableError();
+  }
+  return key;
 }
 
-export function riotKeyState(): RiotKeyState {
-  if (keyExpired) return "expired";
-  return riotApiKey() ? "live" : "pending";
-}
-
-export function markRiotKeyExpired(): void {
-  keyExpired = true;
-}
-
-export function canUseRiot(): boolean {
-  return riotKeyState() === "live";
+/** Fails fast with `riot_key_unavailable` before any other work. */
+export function assertRiotKey(): void {
+  usableRiotKey();
 }
 
 function pruneWindow(now: number) {
@@ -47,32 +54,43 @@ function pruneWindow(now: number) {
 }
 
 async function acquireSlot(): Promise<void> {
-  if (active >= MAX_CONCURRENT) {
-    await new Promise<void>((resolve) => waiters.push(resolve));
+  if (active < MAX_CONCURRENT) {
+    active += 1;
+    return;
   }
-  active += 1;
+  await new Promise<void>((resolve) => waiters.push(resolve));
 }
 
 function releaseSlot() {
-  active = Math.max(0, active - 1);
   const next = waiters.shift();
   if (next) next();
+  else active -= 1;
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function waitForBudget(): Promise<void> {
+  const deadline = Date.now() + MAX_WAIT_MS;
   for (;;) {
     const now = Date.now();
     pruneWindow(now);
     const lastSecond = windowHits.filter((t) => now - t < 1000).length;
-    if (windowHits.length < WINDOW_LIMIT && lastSecond < SECOND_LIMIT) {
+    const blockedMs = blockedUntil - now;
+    if (
+      blockedMs <= 0 &&
+      windowHits.length < WINDOW_LIMIT &&
+      lastSecond < SECOND_LIMIT
+    ) {
       windowHits.push(now);
       return;
     }
-    const waitMs =
-      lastSecond >= SECOND_LIMIT
-        ? 80
-        : Math.max(50, WINDOW_MS - (now - windowHits[0]) + 20);
-    await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs, 1500)));
+    const windowMs =
+      windowHits.length >= WINDOW_LIMIT ? WINDOW_MS - (now - windowHits[0]) : 0;
+    const waitMs = Math.max(blockedMs, windowMs, 80);
+    if (now + waitMs > deadline) {
+      throw rateLimitedError(Math.ceil(waitMs / 1000));
+    }
+    await sleep(waitMs);
   }
 }
 
@@ -87,17 +105,28 @@ function cacheGet<T>(key: string): T | undefined {
 }
 
 function cacheSet(key: string, value: unknown, ttlMs: number) {
+  if (memory.size >= MEMORY_MAX_ENTRIES) {
+    const oldest = memory.keys().next().value;
+    if (oldest !== undefined) memory.delete(oldest);
+  }
   memory.set(key, { expires: Date.now() + ttlMs, value });
 }
 
-export type RiotGetOptions = {
+export type RiotGetOptions<T> = {
   ttlSeconds?: number;
   allow404?: boolean;
+  /**
+   * Also keep the result in the Next data cache, which survives cold starts and
+   * key rotation. Only for data that barely changes (finished matches, names).
+   */
+  persist?: boolean;
+  /** Drop the fields the app never reads before caching. */
+  trim?: (raw: T) => T;
 };
 
 export async function riotGet<T>(
   url: string,
-  options: RiotGetOptions = {},
+  options: RiotGetOptions<T> = {},
 ): Promise<T | null> {
   const ttlSeconds = options.ttlSeconds ?? 60;
   const cached = cacheGet<T | null>(url);
@@ -106,7 +135,16 @@ export async function riotGet<T>(
   const pending = inflight.get(url);
   if (pending) return pending as Promise<T | null>;
 
-  const task = riotGetUncached<T>(url, options, ttlSeconds);
+  const request = () => requestRiot<T>(url, options);
+  const task = (
+    options.persist
+      ? unstable_cache(request, ["riot", url], { revalidate: ttlSeconds })()
+      : request()
+  ).then((value) => {
+    const ttl = value === null ? Math.min(ttlSeconds, 30) : ttlSeconds;
+    cacheSet(url, value, ttl * 1000);
+    return value;
+  });
   inflight.set(url, task);
   try {
     return await task;
@@ -115,78 +153,68 @@ export async function riotGet<T>(
   }
 }
 
-async function riotGetUncached<T>(
+async function requestRiot<T>(
   url: string,
-  options: RiotGetOptions,
-  ttlSeconds: number,
+  options: RiotGetOptions<T>,
 ): Promise<T | null> {
-  const key = riotApiKey();
-  if (!key) {
-    throw new RiotHttpError(
-      "RIOT_API_KEY is not configured",
-      401,
-      "riot_unauthorized",
-    );
-  }
+  const key = usableRiotKey();
 
   await acquireSlot();
   try {
-    let lastError: RiotHttpError | null = null;
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    for (let attempt = 0; ; attempt++) {
       await waitForBudget();
-      const res = await fetch(url, {
-        headers: { "X-Riot-Token": key },
-        next: { revalidate: ttlSeconds },
-      });
+      let res: Response;
+      try {
+        res = await fetch(url, {
+          headers: { "X-Riot-Token": key },
+          cache: "no-store",
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+      } catch {
+        throw new RiotHttpError(
+          "No se pudo conectar con la API de Riot.",
+          502,
+          "riot_unavailable",
+        );
+      }
 
       if (res.ok) {
         const json = (await res.json()) as T;
-        cacheSet(url, json, ttlSeconds * 1000);
-        return json;
-      }
-
-      if (res.status === 404 && options.allow404) {
-        cacheSet(url, null, Math.min(ttlSeconds, 30) * 1000);
-        return null;
-      }
-
-      const retryAfter = parseRetryAfter(res.headers.get("retry-after"));
-
-      if (res.status === 401 || res.status === 403) {
-        markRiotKeyExpired();
-        throw new RiotHttpError(
-          "Riot API key is missing, forbidden, or expired",
-          res.status,
-          res.status === 401 ? "riot_unauthorized" : "riot_forbidden",
-        );
-      }
-
-      if (res.status === 429) {
-        lastError = new RiotHttpError(
-          "Riot API rate limited",
-          429,
-          "riot_rate_limited",
-          retryAfter ?? 8,
-        );
-        const wait = Math.min(Math.max(retryAfter ?? 2, 1), 12);
-        await new Promise((resolve) => setTimeout(resolve, wait * 1000));
-        continue;
+        return options.trim ? options.trim(json) : json;
       }
 
       if (res.status === 404) {
-        throw new RiotHttpError("Riot resource not found", 404, "riot_not_found");
+        if (options.allow404) return null;
+        throw new RiotHttpError(
+          "Riot no encontró ese recurso.",
+          404,
+          "riot_not_found",
+        );
+      }
+
+      if (res.status === 401 || res.status === 403) {
+        rejectedKey = { key, until: Date.now() + REJECTED_KEY_PAUSE_MS };
+        throw keyUnavailableError();
+      }
+
+      if (res.status === 429) {
+        const retryAfter = parseRetryAfter(res.headers.get("retry-after")) ?? 5;
+        blockedUntil = Math.max(blockedUntil, Date.now() + retryAfter * 1000);
+        if (attempt >= MAX_RETRIES) throw rateLimitedError(retryAfter);
+        continue;
+      }
+
+      if (res.status >= 500 && attempt < MAX_RETRIES) {
+        await sleep(300 * (attempt + 1));
+        continue;
       }
 
       throw new RiotHttpError(
-        `Riot request failed (${res.status})`,
-        res.status,
-        "riot_error",
+        `La API de Riot respondió con un error (${res.status}).`,
+        502,
+        "riot_unavailable",
       );
     }
-    throw (
-      lastError ??
-      new RiotHttpError("Riot API rate limited", 429, "riot_rate_limited", 8)
-    );
   } finally {
     releaseSlot();
   }
@@ -209,4 +237,37 @@ export async function mapPool<T, R>(
   const n = Math.max(1, Math.min(concurrency, items.length || 1));
   await Promise.all(Array.from({ length: n }, () => run()));
   return results;
+}
+
+/**
+ * Best-effort batch: keeps what loaded and stops asking once Riot rate limits.
+ * Throws when the key is rejected or when nothing at all could be loaded.
+ */
+export async function collectPool<T, R>(
+  items: T[],
+  worker: (item: T, index: number) => Promise<R | null>,
+): Promise<{ values: R[]; missing: number; retryAfterSeconds?: number }> {
+  let lastError: unknown = null;
+  let limited: RiotHttpError | null = null;
+  const rows = await mapPool(items, async (item, index) => {
+    if (limited) return null;
+    try {
+      return await worker(item, index);
+    } catch (err) {
+      if (err instanceof RiotHttpError) {
+        if (err.code === "riot_key_unavailable") throw err;
+        if (err.code === "riot_rate_limited") limited = err;
+      }
+      lastError = err;
+      return null;
+    }
+  });
+  const values = rows.filter((row) => row !== null) as R[];
+  const failure = limited ?? lastError;
+  if (values.length === 0 && failure) throw failure;
+  return {
+    values,
+    missing: items.length - values.length,
+    retryAfterSeconds: (limited as RiotHttpError | null)?.retryAfterSeconds,
+  };
 }

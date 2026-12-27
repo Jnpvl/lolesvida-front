@@ -45,7 +45,7 @@ export default function OgImage() {
             display: "flex",
             marginTop: 20,
             fontSize: 26,
-            color: "#6B7280",
+            color: "#4B5563",
           }}
         >
           Pool real, tilt, retos e impacto del parche desde tu Riot ID.

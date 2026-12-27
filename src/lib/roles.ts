@@ -1,43 +1,36 @@
-import { ROLES } from "./game-catalog";
 import type { MatchHistoryMatch, PlayerRole } from "./history-types";
 import { winrateOf } from "./stats";
+
+export const ROLES: PlayerRole[] = ["Top", "Jungla", "Mid", "ADC", "Soporte"];
 
 export type RoleShare = {
   role: PlayerRole;
   games: number;
   wins: number;
   losses: number;
-  /** Share of Summoner's Rift games, 0–100. */
+  /** Share of the Summoner's Rift games with a known lane, 0–100. */
   share: number;
   winrate: number;
 };
 
-/** Role split from the loaded history. ARAM has no lane, so it stays out. */
+/** ARAM has no lanes and remakes do not count, so both stay out. */
 export function rolesFromHistory(matches: MatchHistoryMatch[]): RoleShare[] {
-  const counts = new Map<PlayerRole, { games: number; wins: number }>();
-  for (const role of ROLES) counts.set(role, { games: 0, wins: 0 });
-
-  for (const match of matches) {
-    if (match.queue === "ARAM") continue;
-    const self = match.participants.find((player) => player.isSelf);
-    if (!self) continue;
-    const bucket = counts.get(self.role);
-    if (!bucket) continue;
-    bucket.games += 1;
-    if (match.win) bucket.wins += 1;
-  }
-
-  const total = [...counts.values()].reduce((sum, row) => sum + row.games, 0);
+  const rows = matches.flatMap((match) => {
+    if (match.queue === "ARAM" || match.remake) return [];
+    const role = match.participants.find((player) => player.isSelf)?.role;
+    return role ? [{ role, win: match.win }] : [];
+  });
   return ROLES.map((role) => {
-    const row = counts.get(role) ?? { games: 0, wins: 0 };
-    const losses = row.games - row.wins;
+    const played = rows.filter((row) => row.role === role);
+    const wins = played.filter((row) => row.win).length;
+    const losses = played.length - wins;
     return {
       role,
-      games: row.games,
-      wins: row.wins,
+      games: played.length,
+      wins,
       losses,
-      share: total > 0 ? Math.round((row.games / total) * 100) : 0,
-      winrate: winrateOf(row.wins, losses),
+      share: rows.length > 0 ? Math.round((played.length / rows.length) * 100) : 0,
+      winrate: winrateOf(wins, losses),
     };
   });
 }

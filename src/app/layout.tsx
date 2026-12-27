@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { PatchProvider } from "@/components/PatchProvider";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { ThemeScript } from "@/components/theme/theme-script";
 import { SiteFooter } from "@/components/SiteFooter";
 import { LegalHeader } from "@/components/LegalHeader";
+import { loadPatchRelease } from "@/lib/riot/patch-notes";
 import { siteUrl } from "@/lib/site-url";
 import "./globals.css";
 
@@ -11,6 +13,9 @@ const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin"],
 });
+
+/** Keeps the official patch name fresh on every static page. */
+export const revalidate = 1800;
 
 const site = siteUrl();
 
@@ -33,7 +38,7 @@ export const metadata: Metadata = {
   ],
   openGraph: {
     type: "website",
-    locale: "es_ES",
+    locale: "es_MX",
     siteName: "lolesvida",
     url: site,
     title: "lolesvida — rendimiento post-partida",
@@ -52,11 +57,12 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const release = await loadPatchRelease();
   return (
     <html lang="es" suppressHydrationWarning>
       <head>
@@ -64,9 +70,11 @@ export default function RootLayout({
       </head>
       <body className={`${inter.variable} antialiased`}>
         <ThemeProvider>
-          <LegalHeader />
-          {children}
-          <SiteFooter />
+          <PatchProvider version={release?.version ?? null}>
+            <LegalHeader />
+            {children}
+            <SiteFooter />
+          </PatchProvider>
         </ThemeProvider>
       </body>
     </html>

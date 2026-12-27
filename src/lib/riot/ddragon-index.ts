@@ -1,165 +1,192 @@
-import { DDRAGON_VERSION } from "../ddragon";
-import { CHAMP_BY_KEY, CHAMPS, type CatalogChamp } from "../game-catalog";
-import type { PlayerRole } from "../history-types";
+import { DDRAGON_DATA } from "../ddragon";
 
 export type ChampIndexEntry = {
   id: number;
   key: string;
   name: string;
-  role: PlayerRole;
+};
+
+export type ChampionIndex = {
+  byId: Map<number, ChampIndexEntry>;
+  list: ChampIndexEntry[];
 };
 
 type ChampionFile = {
+  data: Record<string, { id: string; key: string; name: string }>;
+};
+
+type ChampionDetailFile = {
   data: Record<
     string,
-    { id: string; key: string; name: string; tags?: string[] }
+    {
+      id: string;
+      name: string;
+      title: string;
+      tags?: string[];
+      passive: { name: string; description: string; image: { full: string } };
+      spells: Array<{
+        id: string;
+        name: string;
+        description: string;
+        image: { full: string };
+      }>;
+    }
   >;
 };
 
 type RuneFile = Array<{
   id: number;
-  key: string;
   name: string;
   slots: Array<{
-    runes: Array<{ id: number; key: string; name: string; icon: string }>;
+    runes: Array<{ id: number; name: string; icon: string }>;
   }>;
 }>;
 
-export type RuneInfo = {
-  id: number;
+type ItemFile = { data: Record<string, { name: string; tags?: string[] }> };
+
+export type RuneInfo = { id: number; name: string; icon: string };
+export type ItemInfo = { id: number; name: string; isBoots: boolean };
+
+export type ChampionProfile = {
+  key: string;
   name: string;
-  icon: string;
-  tree: string;
+  title: string;
+  tags: string[];
+  abilities: Array<{
+    slot: "Pasiva" | "Q" | "W" | "E" | "R";
+    name: string;
+    description: string;
+    group: "passive" | "spell";
+    image: string;
+  }>;
 };
 
-let champById: Map<number, ChampIndexEntry> | null = null;
-let champByKey: Map<string, ChampIndexEntry> | null = null;
-let runesById: Map<number, RuneInfo> | null = null;
-let treesById: Map<number, string> | null = null;
-
-const TAG_ROLE: Record<string, PlayerRole> = {
-  Assassin: "Mid",
-  Mage: "Mid",
-  Marksman: "ADC",
-  Support: "Soporte",
-  Tank: "Top",
-  Fighter: "Top",
-};
-
-function roleFromTags(tags: string[] | undefined, fallback: PlayerRole): PlayerRole {
-  const tag = tags?.[0];
-  return (tag && TAG_ROLE[tag]) || fallback;
-}
-
-function seedFromCatalog(): {
-  byId: Map<number, ChampIndexEntry>;
-  byKey: Map<string, ChampIndexEntry>;
-} {
-  const byId = new Map<number, ChampIndexEntry>();
-  const byKey = new Map<string, ChampIndexEntry>();
-  for (const champ of CHAMPS) {
-    const entry = {
-      id: champ.id,
-      key: champ.key,
-      name: champ.name,
-      role: champ.role,
-    };
-    byId.set(champ.id, entry);
-    byKey.set(champ.key.toLowerCase(), entry);
-  }
-  return { byId, byKey };
-}
-
-export async function loadChampionIndex(): Promise<{
-  byId: Map<number, ChampIndexEntry>;
-  byKey: Map<string, ChampIndexEntry>;
-}> {
-  if (champById && champByKey) return { byId: champById, byKey: champByKey };
-  const seeded = seedFromCatalog();
+async function dataDragon<T>(file: string): Promise<T | null> {
   try {
-    const res = await fetch(
-      `https://ddragon.leagueoflegends.com/cdn/${DDRAGON_VERSION}/data/es_MX/champion.json`,
-      { next: { revalidate: 86_400 } },
-    );
-    if (res.ok) {
-      const json = (await res.json()) as ChampionFile;
-      for (const champ of Object.values(json.data ?? {})) {
-        const catalog = CHAMP_BY_KEY[champ.id];
-        const entry: ChampIndexEntry = {
-          id: Number(champ.key),
-          key: champ.id,
-          name: champ.name,
-          role: catalog?.role ?? roleFromTags(champ.tags, "Mid"),
-        };
-        seeded.byId.set(entry.id, entry);
-        seeded.byKey.set(entry.key.toLowerCase(), entry);
-      }
-    }
+    const res = await fetch(`${DDRAGON_DATA}/${file}`, {
+      next: { revalidate: 86_400 },
+      signal: AbortSignal.timeout(8_000),
+    });
+    return res.ok ? ((await res.json()) as T) : null;
   } catch {
-    /* catalog fallback */
+    return null;
   }
-  champById = seeded.byId;
-  champByKey = seeded.byKey;
-  return seeded;
 }
 
-export async function champFromId(
-  championId: number,
-): Promise<ChampIndexEntry> {
-  const { byId } = await loadChampionIndex();
+let champions: ChampionIndex | null = null;
+
+/** Null when Data Dragon is unreachable; a failure is never memoized. */
+export async function loadChampionIndex(): Promise<ChampionIndex | null> {
+  if (champions) return champions;
+  const json = await dataDragon<ChampionFile>("champion.json");
+  if (!json) return null;
+  const list = Object.values(json.data)
+    .map((champ) => ({
+      id: Number(champ.key),
+      key: champ.id,
+      name: champ.name,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, "es"));
+  champions = { list, byId: new Map(list.map((champ) => [champ.id, champ])) };
+  return champions;
+}
+
+/** For match data, where Riot already sends a usable champion name. */
+export async function championsById(): Promise<Map<number, ChampIndexEntry>> {
+  return (await loadChampionIndex())?.byId ?? new Map();
+}
+
+export function normalizeName(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[^\p{Letter}\p{Number}]/gu, "")
+    .toLowerCase();
+}
+
+export function findChampion(
+  index: ChampionIndex,
+  slug: string,
+): ChampIndexEntry | null {
+  const wanted = normalizeName(slug);
+  if (!wanted) return null;
   return (
-    byId.get(championId) ?? {
-      id: championId,
-      key: "",
-      name: "Campeón",
-      role: "Mid",
-    }
+    index.list.find(
+      (champ) =>
+        normalizeName(champ.key) === wanted ||
+        normalizeName(champ.name) === wanted,
+    ) ?? null
   );
 }
 
-export async function champFromKey(
-  key: string,
-): Promise<ChampIndexEntry | null> {
-  const { byKey } = await loadChampionIndex();
-  return byKey.get(key.trim().toLowerCase()) ?? null;
+function plainText(value: string): string {
+  return value.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
+
+export async function loadChampionProfile(
+  key: string,
+): Promise<ChampionProfile | null> {
+  const json = await dataDragon<ChampionDetailFile>(`champion/${key}.json`);
+  const champ = json?.data[key];
+  if (!champ) return null;
+  const slots = ["Q", "W", "E", "R"] as const;
+  return {
+    key: champ.id,
+    name: champ.name,
+    title: champ.title,
+    tags: champ.tags ?? [],
+    abilities: [
+      {
+        slot: "Pasiva",
+        name: champ.passive.name,
+        description: plainText(champ.passive.description),
+        group: "passive",
+        image: champ.passive.image.full,
+      },
+      ...champ.spells.slice(0, 4).map((spell, index) => ({
+        slot: slots[index],
+        name: spell.name,
+        description: plainText(spell.description),
+        group: "spell" as const,
+        image: spell.image.full,
+      })),
+    ],
+  };
+}
+
+let runeIndex: { runes: Map<number, RuneInfo>; trees: Map<number, string> } | null =
+  null;
 
 export async function loadRuneIndex(): Promise<{
   runes: Map<number, RuneInfo>;
   trees: Map<number, string>;
 }> {
-  if (runesById && treesById) return { runes: runesById, trees: treesById };
+  if (runeIndex) return runeIndex;
+  const json = await dataDragon<RuneFile>("runesReforged.json");
   const runes = new Map<number, RuneInfo>();
   const trees = new Map<number, string>();
-  try {
-    const res = await fetch(
-      `https://ddragon.leagueoflegends.com/cdn/${DDRAGON_VERSION}/data/es_MX/runesReforged.json`,
-      { next: { revalidate: 86_400 } },
-    );
-    if (res.ok) {
-      const json = (await res.json()) as RuneFile;
-      for (const tree of json) {
-        trees.set(tree.id, tree.name);
-        for (const slot of tree.slots ?? []) {
-          for (const rune of slot.runes ?? []) {
-            runes.set(rune.id, {
-              id: rune.id,
-              name: rune.name,
-              icon: rune.icon,
-              tree: tree.name,
-            });
-          }
-        }
-      }
+  for (const tree of json ?? []) {
+    trees.set(tree.id, tree.name);
+    for (const rune of tree.slots.flatMap((slot) => slot.runes)) {
+      runes.set(rune.id, { id: rune.id, name: rune.name, icon: rune.icon });
     }
-  } catch {
-    /* empty rune index */
   }
-  runesById = runes;
-  treesById = trees;
+  if (json) runeIndex = { runes, trees };
   return { runes, trees };
 }
 
-export function catalogChamp(key: string): CatalogChamp | undefined {
-  return CHAMP_BY_KEY[key];
+let items: Map<number, ItemInfo> | null = null;
+
+export async function loadItemIndex(): Promise<Map<number, ItemInfo>> {
+  if (items) return items;
+  const json = await dataDragon<ItemFile>("item.json");
+  const map = new Map<number, ItemInfo>();
+  for (const [id, item] of Object.entries(json?.data ?? {})) {
+    map.set(Number(id), {
+      id: Number(id),
+      name: plainText(item.name),
+      isBoots: item.tags?.includes("Boots") ?? false,
+    });
+  }
+  if (json) items = map;
+  return map;
 }

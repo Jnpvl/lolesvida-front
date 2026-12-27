@@ -11,7 +11,7 @@ export function ThemeToggle() {
 
   if (!mounted) {
     return (
-      <span className="inline-flex h-9 w-[6.5rem] rounded-md border border-[var(--border)] bg-[var(--surface)]" />
+      <span className="inline-flex h-10 w-[6.5rem] rounded-md border border-[var(--border)] bg-[var(--surface)]" />
     );
   }
 
@@ -19,8 +19,10 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      aria-label={isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
-      className="inline-flex h-9 items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] transition hover:border-[var(--accent)]"
+      aria-label={
+        isDark ? "Oscuro, cambiar a modo claro" : "Claro, cambiar a modo oscuro"
+      }
+      className="inline-flex h-10 items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] transition hover:border-[var(--accent)]"
     >
       <span className="text-[var(--muted)]">{isDark ? "Oscuro" : "Claro"}</span>
       <span

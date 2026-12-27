@@ -4,83 +4,77 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { AssetIcon } from "@/components/AssetIcon";
-import { TierBadge } from "@/components/TierBadge";
+import { EmptyNotice, ErrorNotice } from "@/components/ErrorNotice";
+import { FilterGroup } from "@/components/FilterGroup";
+import { SampleNote } from "@/components/SampleNote";
+import type { MetaPayload, MetaRow } from "@/lib/builds-types";
 import { championPath } from "@/lib/champion-path";
-import { PATCH_DISPLAY } from "@/lib/ddragon";
-import {
-  META_QUEUES,
-  META_ROLES,
-  META_ROWS,
-  tierSortValue,
-  type MetaQueue,
-  type MetaRoleFilter,
-  type MetaRow,
-  type MetaSortKey,
-} from "@/lib/meta";
-import { wrBarClass, wrTextClass } from "@/lib/stats";
+import { championIconUrl } from "@/lib/ddragon";
+import type { PlayerRole } from "@/lib/history-types";
+import { SEARCH_REGIONS } from "@/lib/regions";
+import { ROLES } from "@/lib/roles";
+import { wrTextClass } from "@/lib/stats";
+import { useApi } from "@/lib/use-api";
 
-type SortDir = "asc" | "desc";
+type RoleFilter = "all" | PlayerRole;
+type SortKey = "championName" | "games" | "winrate" | "pickrate" | "banrate";
 
-function filterButtonClass(active: boolean) {
-  return `rounded px-2.5 py-1.5 text-xs transition sm:px-3 sm:text-sm ${
-    active
-      ? "bg-[var(--accent)] text-white"
-      : "text-[var(--muted)] hover:text-[var(--text)]"
-  }`;
-}
+const ROLE_OPTIONS: Array<{ value: RoleFilter; label: string }> = [
+  { value: "all", label: "Todos" },
+  ...ROLES.map((role) => ({ value: role, label: role })),
+];
 
-function sortValue(row: MetaRow, key: MetaSortKey): number | string {
-  if (key === "tier") return tierSortValue(row.tier);
-  if (key === "name") return row.championName.toLowerCase();
-  return row[key];
+const COLUMNS: Array<{ id: SortKey; label: string }> = [
+  { id: "championName", label: "Campeón" },
+  { id: "games", label: "Partidas" },
+  { id: "winrate", label: "WR%" },
+  { id: "pickrate", label: "Pick%" },
+  { id: "banrate", label: "Ban%" },
+];
+
+/** Rows without a value always sink to the bottom. */
+function compare(a: MetaRow, b: MetaRow, key: SortKey, dir: 1 | -1): number {
+  if (key === "championName") {
+    return a.championName.localeCompare(b.championName, "es") * dir;
+  }
+  const left = a[key];
+  const right = b[key];
+  if (left === null || right === null) {
+    return Number(left === null) - Number(right === null) || b.games - a.games;
+  }
+  return (left - right) * dir || b.games - a.games;
 }
 
 export function MetaView() {
-  const [role, setRole] = useState<MetaRoleFilter>("Todos");
-  const [queue, setQueue] = useState<MetaQueue>("Solo/Duo");
+  const [region, setRegion] = useState("kr");
+  const [role, setRole] = useState<RoleFilter>("all");
   const [query, setQuery] = useState("");
-  const [sortKey, setSortKey] = useState<MetaSortKey>("tier");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
-
-  function toggleSort(key: MetaSortKey) {
-    if (sortKey === key) {
-      setSortDir((dir) => (dir === "desc" ? "asc" : "desc"));
-      return;
-    }
-    setSortKey(key);
-    setSortDir(key === "name" ? "asc" : "desc");
-  }
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({
+    key: "games",
+    dir: -1,
+  });
+  const { data, error, loading, retry } = useApi<MetaPayload>("/api/meta", {
+    region,
+  });
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const dir = sortDir === "asc" ? 1 : -1;
-    return META_ROWS.filter((row) => {
-      if (row.queue !== queue) return false;
-      if (role !== "Todos" && row.role !== role) return false;
-      if (!q) return true;
-      return (
-        row.championName.toLowerCase().includes(q) ||
-        row.championKey.toLowerCase().includes(q)
-      );
-    }).sort((a, b) => {
-      const av = sortValue(a, sortKey);
-      const bv = sortValue(b, sortKey);
-      if (typeof av === "string" && typeof bv === "string") {
-        return av.localeCompare(bv, "es") * dir;
-      }
-      const delta = Number(av) - Number(bv);
-      if (delta !== 0) return delta * dir;
-      return b.winrate - a.winrate;
-    });
-  }, [role, queue, query, sortKey, sortDir]);
+    return (data?.rows ?? [])
+      .filter(
+        (row) =>
+          (role === "all" || row.role === role) &&
+          (!q || row.championName.toLowerCase().includes(q)),
+      )
+      .sort((a, b) => compare(a, b, sort.key, sort.dir));
+  }, [data, role, query, sort]);
 
-  const SORTS: { id: MetaSortKey; label: string }[] = [
-    { id: "name", label: "Campeón" },
-    { id: "tier", label: "Tier" },
-    { id: "winrate", label: "WR%" },
-    { id: "pickrate", label: "Pick%" },
-    { id: "banrate", label: "Ban%" },
-  ];
+  function toggleSort(key: SortKey) {
+    setSort((current) =>
+      current.key === key
+        ? { key, dir: current.dir === 1 ? -1 : 1 }
+        : { key, dir: key === "championName" ? 1 : -1 },
+    );
+  }
 
   return (
     <div className="min-h-screen">
@@ -88,192 +82,152 @@ export function MetaView() {
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <div className="mb-6">
           <h1 className="text-xl font-semibold tracking-tight text-[var(--text)] sm:text-2xl">
-            Meta / Tier List {PATCH_DISPLAY}
+            Meta en Retador
           </h1>
           <p className="mt-1 text-sm text-[var(--muted)]">
-            Escaneo por rol y cola · iconos Data Dragon {PATCH_DISPLAY}
+            Qué se juega y qué se banea en las partidas recientes de los mejores
+            jugadores.
           </p>
         </div>
 
         <div className="mb-4 flex max-w-full flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs uppercase tracking-wide text-[var(--muted)]">
-              Rol
-            </span>
-            <div
-              className="inline-flex max-w-full flex-wrap rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5"
-              role="group"
-              aria-label="Filtro de rol"
-            >
-              {META_ROLES.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => setRole(item)}
-                  className={filterButtonClass(role === item)}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs uppercase tracking-wide text-[var(--muted)]">
-              Cola
-            </span>
-            <div
-              className="inline-flex rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5"
-              role="group"
-              aria-label="Filtro de cola"
-            >
-              {META_QUEUES.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => setQueue(item)}
-                  className={filterButtonClass(queue === item)}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <label className="block max-w-md">
-            <span className="sr-only">Buscar campeón</span>
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar campeón…"
-              className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--accent)]"
-            />
-          </label>
+          <FilterGroup
+            label="Región"
+            options={SEARCH_REGIONS}
+            value={region}
+            onChange={setRegion}
+            showLabel
+          />
+          <FilterGroup
+            label="Rol"
+            options={ROLE_OPTIONS}
+            value={role}
+            onChange={setRole}
+            showLabel
+          />
+          <input
+            type="search"
+            aria-label="Buscar campeón en la tabla"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Buscar campeón…"
+            className="h-10 w-full max-w-md rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--accent)]"
+          />
         </div>
 
-        {rows.length === 0 ? (
-          <p className="rounded-md border border-dashed border-[var(--border)] px-4 py-10 text-center text-sm text-[var(--muted)]">
-            Sin campeones para estos filtros.
+        {loading && (
+          <p role="status" className="py-10 text-center text-sm text-[var(--muted)]">
+            Consultando partidas de Retador…
           </p>
-        ) : (
-          <div className="max-w-full overflow-x-auto rounded-md border border-[var(--border)] bg-[var(--surface)]">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="border-b border-[var(--border)] text-[var(--muted)]">
-                <tr>
-                  {SORTS.map((column) => {
-                    const active = sortKey === column.id;
-                    return (
-                      <th
-                        key={column.id}
-                        className="p-0 font-medium"
-                        aria-sort={
-                          active
-                            ? sortDir === "asc"
-                              ? "ascending"
-                              : "descending"
-                            : "none"
-                        }
-                      >
-                        <button
-                          type="button"
-                          onClick={() => toggleSort(column.id)}
-                          className={`inline-flex w-full items-center gap-1 px-2 py-2.5 text-left sm:px-3 ${
-                            active
-                              ? "text-[var(--text)]"
-                              : "hover:text-[var(--text)]"
-                          }`}
+        )}
+        {error && <ErrorNotice error={error} onRetry={retry} />}
+        {data && (
+          <div className="space-y-3">
+            {data.sample.matches > 0 && <SampleNote sample={data.sample} />}
+            {rows.length === 0 ? (
+              <EmptyNotice>
+                {data.rows.length === 0
+                  ? "Sin datos suficientes en esta región."
+                  : "Ningún campeón de la muestra coincide con estos filtros."}
+              </EmptyNotice>
+            ) : (
+              <>
+                <div className="max-w-full overflow-x-auto rounded-md border border-[var(--border)] bg-[var(--surface)]">
+                  <table className="w-full min-w-[520px] text-left text-sm">
+                    <thead className="border-b border-[var(--border)] text-[var(--muted)]">
+                      <tr>
+                        {COLUMNS.map((column) => {
+                          const active = sort.key === column.id;
+                          return (
+                            <th
+                              key={column.id}
+                              className="p-0 font-medium"
+                              aria-sort={
+                                active
+                                  ? sort.dir === 1
+                                    ? "ascending"
+                                    : "descending"
+                                  : "none"
+                              }
+                            >
+                              <button
+                                type="button"
+                                onClick={() => toggleSort(column.id)}
+                                className={`inline-flex min-h-10 w-full items-center gap-1 px-2 text-left sm:px-3 ${
+                                  active
+                                    ? "text-[var(--text)]"
+                                    : "hover:text-[var(--text)]"
+                                }`}
+                              >
+                                {column.label}
+                                <span
+                                  className="text-[10px] text-[var(--accent)]"
+                                  aria-hidden
+                                >
+                                  {active ? (sort.dir === -1 ? "↓" : "↑") : ""}
+                                </span>
+                              </button>
+                            </th>
+                          );
+                        })}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((row) => (
+                        <tr
+                          key={row.championKey}
+                          className="border-b border-[var(--border)] last:border-0"
                         >
-                          {column.label}
-                          <span
-                            className="text-[10px] text-[var(--accent)]"
-                            aria-hidden
-                          >
-                            {active ? (sortDir === "desc" ? "↓" : "↑") : ""}
-                          </span>
-                        </button>
-                      </th>
-                    );
-                  })}
-                  <th className="px-2 py-2.5 font-medium sm:px-3">Contrarios</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr
-                    key={`${row.championKey}-${row.queue}`}
-                    className="border-b border-[var(--border)] last:border-0 hover:bg-[var(--bg)]/70"
-                  >
-                    <td className="p-0">
-                      <Link
-                        href={championPath(row.championKey)}
-                        className="flex items-center gap-2 px-2 py-2.5 sm:px-3"
-                      >
-                        <AssetIcon src={row.iconUrl} alt="" size={28} />
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-[var(--text)]">
-                            {row.championName}
-                          </p>
-                          <p className="text-[11px] text-[var(--muted)]">
-                            {row.role}
-                          </p>
-                        </div>
-                      </Link>
-                    </td>
-                    <td className="px-2 py-2.5 sm:px-3">
-                      <Link href={championPath(row.championKey)}>
-                        <TierBadge tier={row.tier} />
-                      </Link>
-                    </td>
-                    <td className="px-2 py-2.5 sm:px-3">
-                      <Link href={championPath(row.championKey)} className="block">
-                        <div className={`tabular ${wrTextClass(row.winrate)}`}>
-                          {row.winrate.toFixed(1)}%
-                        </div>
-                        <div
-                          className="mt-1 h-1 w-14 overflow-hidden rounded-full bg-[var(--border)]"
-                          aria-hidden
-                        >
-                          <div
-                            className={`h-full ${wrBarClass(row.winrate)}`}
-                            style={{
-                              width: `${Math.max(0, Math.min(100, row.winrate))}%`,
-                            }}
-                          />
-                        </div>
-                      </Link>
-                    </td>
-                    <td className="tabular px-2 py-2.5 text-[var(--muted)] sm:px-3">
-                      <Link href={championPath(row.championKey)}>
-                        {row.pickrate.toFixed(1)}%
-                      </Link>
-                    </td>
-                    <td className="tabular px-2 py-2.5 text-[var(--muted)] sm:px-3">
-                      <Link href={championPath(row.championKey)}>
-                        {row.banrate.toFixed(1)}%
-                      </Link>
-                    </td>
-                    <td className="px-2 py-2.5 sm:px-3">
-                      <div className="flex items-center gap-1">
-                        {row.counters.map((counter) => (
-                          <Link
-                            key={counter.championKey}
-                            href={championPath(counter.championKey)}
-                            title={counter.championName}
-                          >
-                            <AssetIcon
-                              src={counter.iconUrl}
-                              alt={counter.championName}
-                              size={22}
-                            />
-                          </Link>
-                        ))}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                          <td className="p-0">
+                            <Link
+                              href={championPath(row.championKey)}
+                              prefetch={false}
+                              className="flex items-center gap-2 px-2 py-2.5 hover:text-[var(--accent)] sm:px-3"
+                            >
+                              <AssetIcon
+                                src={championIconUrl(row.championKey)}
+                                alt=""
+                                size={28}
+                              />
+                              <span className="min-w-0">
+                                <span className="block truncate font-medium">
+                                  {row.championName}
+                                </span>
+                                <span className="block text-[11px] text-[var(--muted)]">
+                                  {row.role ?? "Solo baneado"}
+                                </span>
+                              </span>
+                            </Link>
+                          </td>
+                          <td className="tabular px-2 py-2.5 sm:px-3">
+                            {row.games}
+                          </td>
+                          <td className="tabular px-2 py-2.5 sm:px-3">
+                            {row.winrate === null ? (
+                              <span className="text-[var(--muted)]">—</span>
+                            ) : (
+                              <span className={wrTextClass(row.winrate)}>
+                                {row.winrate.toFixed(1)}%
+                              </span>
+                            )}
+                          </td>
+                          <td className="tabular px-2 py-2.5 text-[var(--muted)] sm:px-3">
+                            {row.pickrate.toFixed(1)}%
+                          </td>
+                          <td className="tabular px-2 py-2.5 text-[var(--muted)] sm:px-3">
+                            {row.banrate.toFixed(1)}%
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="text-xs text-[var(--muted)]">
+                  WR% aparece con “—” cuando hay menos de 5 partidas en la
+                  muestra.
+                </p>
+              </>
+            )}
           </div>
         )}
       </main>

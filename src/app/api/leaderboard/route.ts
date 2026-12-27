@@ -1,22 +1,22 @@
 import { NextRequest } from "next/server";
+import { errorResponse, jsonWithCache, requirePlatform } from "@/lib/riot/http";
 import {
   loadLeaderboardPayload,
-  parseLeaderboardRegion,
+  parseLeaderboardTier,
 } from "@/lib/riot/leaderboard";
-import { errorResponse, jsonWithCache } from "@/lib/riot/http";
-import type { LeaderboardQueue } from "@/lib/leaderboard";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: NextRequest) {
-  const region = parseLeaderboardRegion(request.nextUrl.searchParams.get("region"));
-  const queueParam = request.nextUrl.searchParams.get("queue") ?? "Solo/Duo";
-  const queue: LeaderboardQueue = queueParam === "Flex" ? "Flex" : "Solo/Duo";
-
+  const params = request.nextUrl.searchParams;
   try {
-    const data = await loadLeaderboardPayload(region, queue);
-    return jsonWithCache(data, { revalidate: data.usingMockData ? 30 : 120 });
+    const data = await loadLeaderboardPayload(
+      requirePlatform(params.get("region") ?? "la1"),
+      params.get("queue") === "Flex" ? "Flex" : "Solo/Duo",
+      parseLeaderboardTier(params.get("tier")),
+    );
+    return jsonWithCache(data, { revalidate: data.partial ? 0 : 300, swr: 600 });
   } catch (err) {
     return errorResponse(err);
   }

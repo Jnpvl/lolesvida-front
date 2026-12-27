@@ -14,6 +14,15 @@ export function riotIdParts(riotId: string): { gameName: string; tagLine: string
   };
 }
 
+export function isRiotId(value: string): boolean {
+  const cleaned = value.trim();
+  const hash = cleaned.lastIndexOf("#");
+  return (
+    cleaned.slice(0, Math.max(0, hash)).trim() !== "" &&
+    cleaned.slice(hash + 1).trim() !== ""
+  );
+}
+
 export function buildSummonerPath(region: string, riotId: string): string {
   const { gameName, tagLine } = riotIdParts(riotId);
   const slug = `${encodeURIComponent(gameName)}-${encodeURIComponent(tagLine)}`;

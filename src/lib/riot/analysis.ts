@@ -1,64 +1,65 @@
 import type { ChampRow, DashboardResponse } from "../api";
-import { championIconUrl, DDRAGON_VERSION, PATCH_DISPLAY } from "../ddragon";
+import { championIconUrl } from "../ddragon";
 import type {
   FrequentTeammate,
   MatchHistoryMatch,
   MatchParticipant,
-  MatchQueue,
   PlayerRole,
 } from "../history-types";
-import { PATCH_NOTES } from "../patch-notes";
+import { PATCH_NOTES_URL, type PatchNotes } from "../patch-types";
+import { bestWinStreak, breaksStopRule, sessionsOf } from "../sessions";
 import { csPerMin, duoTagFor, kdaRatio, winrateOf } from "../stats";
 import type { ChampIndexEntry } from "./ddragon-index";
-import { spellKeyFromId } from "./spells";
-import type { RiotMatch, RiotMatchParticipant } from "./types";
+import { isRemake } from "./matches";
+import { spellKeyFromId, TRINKET_IDS } from "./spells";
+import type { RiotMastery, RiotMatch, RiotMatchParticipant } from "./types";
 
-const SESSION_GAP_MS = 45 * 60_000;
-
-export function queueFromId(queueId: number): MatchQueue | null {
-  if (queueId === 420) return "Solo/Duo";
-  if (queueId === 440) return "Flex";
-  if (queueId === 450) return "ARAM";
-  return null;
-}
+const QUEUES = { 420: "Solo/Duo", 440: "Flex", 450: "ARAM" } as const;
 
 export function roleFromPosition(
   position: string | undefined,
-  fallback: PlayerRole,
-): PlayerRole {
-  const key = (position ?? "").toUpperCase();
-  if (key === "TOP") return "Top";
-  if (key === "JUNGLE") return "Jungla";
-  if (key === "MIDDLE" || key === "MID") return "Mid";
-  if (key === "BOTTOM" || key === "ADC") return "ADC";
-  if (key === "UTILITY" || key === "SUPPORT") return "Soporte";
-  return fallback;
-}
-
-export function riotIdOf(player: RiotMatchParticipant): string {
-  if (player.riotIdGameName && player.riotIdTagline) {
-    return `${player.riotIdGameName}#${player.riotIdTagline}`;
+): PlayerRole | null {
+  switch ((position ?? "").toUpperCase()) {
+    case "TOP":
+      return "Top";
+    case "JUNGLE":
+      return "Jungla";
+    case "MIDDLE":
+      return "Mid";
+    case "BOTTOM":
+      return "ADC";
+    case "UTILITY":
+      return "Soporte";
+    default:
+      return null;
   }
-  if (player.riotId?.includes("#")) return player.riotId;
-  return "Invocador#LAN";
 }
 
-function itemsOf(player: RiotMatchParticipant): number[] {
-  return [player.item0, player.item1, player.item2, player.item3, player.item4, player.item5].filter(
-    (id) => id > 0,
-  );
+function riotIdOf(player: RiotMatchParticipant): string | null {
+  return player.riotIdGameName && player.riotIdTagline
+    ? `${player.riotIdGameName}#${player.riotIdTagline}`
+    : null;
+}
+
+export function itemsOf(player: RiotMatchParticipant): number[] {
+  return [
+    player.item0,
+    player.item1,
+    player.item2,
+    player.item3,
+    player.item4,
+    player.item5,
+  ].filter((id) => id > 0 && !TRINKET_IDS.has(id));
 }
 
 function champOf(
   player: RiotMatchParticipant,
   index: Map<number, ChampIndexEntry>,
-): ChampIndexEntry {
+): { key: string; name: string } {
   return (
     index.get(player.championId) ?? {
-      id: player.championId,
-      key: player.championName || "",
+      key: player.championName,
       name: player.championName || "Campeón",
-      role: "Mid",
     }
   );
 }
@@ -69,35 +70,37 @@ export function matchToHistory(
   region: string,
   index: Map<number, ChampIndexEntry>,
 ): MatchHistoryMatch | null {
-  const self = match.info.participants.find((p) => p.puuid === puuid);
-  if (!self) return null;
+  const { info } = match;
+  const self = info.participants.find((p) => p.puuid === puuid);
+  const queueId = info.queueId as keyof typeof QUEUES;
+  const queue = QUEUES[queueId];
+  if (!self || !queue) return null;
 
-  const durationSeconds = Math.max(1, match.info.gameDuration);
+  // Matches older than patch 11.20 have no end timestamp and report milliseconds.
+  const durationSeconds = Math.max(
+    1,
+    Math.round(
+      info.gameEndTimestamp ? info.gameDuration : info.gameDuration / 1000,
+    ),
+  );
+  const endedAt =
+    info.gameEndTimestamp ?? info.gameCreation + durationSeconds * 1000;
   const cs = self.totalMinionsKilled + self.neutralMinionsKilled;
-  const teamKills = match.info.participants
+  const teamKills = info.participants
     .filter((p) => p.teamId === self.teamId)
     .reduce((n, p) => n + p.kills, 0);
   const champ = champOf(self, index);
-  const queue = queueFromId(match.info.queueId);
-  if (!queue) return null;
-  const queueId = (queue === "Flex" ? 440 : queue === "ARAM" ? 450 : 420) as
-    | 420
-    | 440
-    | 450;
 
-  const participants: MatchParticipant[] = match.info.participants.map((p) => {
-    const info = champOf(p, index);
+  const participants: MatchParticipant[] = info.participants.map((p) => {
+    const champion = champOf(p, index);
     return {
       riotId: riotIdOf(p),
       region,
       championId: p.championId,
-      championName: info.name,
-      championKey: info.key || p.championName,
+      championName: champion.name,
+      championKey: champion.key,
       teamId: p.teamId,
-      role: roleFromPosition(
-        p.teamPosition || p.individualPosition,
-        info.role,
-      ),
+      role: queue === "ARAM" ? null : roleFromPosition(p.teamPosition),
       kills: p.kills,
       deaths: p.deaths,
       assists: p.assists,
@@ -114,10 +117,11 @@ export function matchToHistory(
     matchId: match.metadata.matchId,
     queue,
     queueId,
+    remake: isRemake(match),
     win: self.win,
     championId: self.championId,
     championName: champ.name,
-    championKey: champ.key || self.championName,
+    championKey: champ.key,
     kills: self.kills,
     deaths: self.deaths,
     assists: self.assists,
@@ -129,9 +133,7 @@ export function matchToHistory(
         : 0,
     damage: self.totalDamageDealtToChampions,
     durationSeconds,
-    playedAt: new Date(
-      match.info.gameEndTimestamp ?? match.info.gameCreation,
-    ).toISOString(),
+    playedAt: new Date(endedAt).toISOString(),
     items: itemsOf(self),
     spells: [spellKeyFromId(self.summoner1Id), spellKeyFromId(self.summoner2Id)],
     participants,
@@ -150,9 +152,11 @@ function classifyPool(row: {
 
 export function buildPool(
   matches: MatchHistoryMatch[],
-  mastery: Array<{ championId: number; championLevel: number; championPoints: number }>,
+  mastery: RiotMastery[] | null,
 ): DashboardResponse["pool"] {
-  const masteryById = new Map(mastery.map((row) => [row.championId, row]));
+  const masteryById = new Map(mastery?.map((row) => [row.championId, row]));
+  // Riot leaves out champions without mastery, so a loaded list means zero.
+  const noMastery = mastery ? 0 : null;
   const buckets = new Map<
     string,
     {
@@ -213,9 +217,8 @@ export function buildPool(
         csPerMin: Math.round((row.cs / row.games) * 10) / 10,
         queues: row.queues,
         primaryQueue,
-        mapFocus: primaryQueue === "ARAM" ? "ARAM" : "Summoner's Rift",
-        masteryPoints: masteryRow?.championPoints ?? 0,
-        masteryLevel: masteryRow?.championLevel ?? 0,
+        masteryPoints: masteryRow?.championPoints ?? noMastery,
+        masteryLevel: masteryRow?.championLevel ?? noMastery,
         classification,
       };
     })
@@ -240,109 +243,62 @@ export function buildPool(
   };
 }
 
-function sessionsOf(matches: MatchHistoryMatch[]): MatchHistoryMatch[][] {
-  const chronological = [...matches].sort(
-    (a, b) => new Date(a.playedAt).getTime() - new Date(b.playedAt).getTime(),
-  );
-  const sessions: MatchHistoryMatch[][] = [];
-  for (const match of chronological) {
-    const current = sessions[sessions.length - 1];
-    const prev = current?.[current.length - 1];
-    if (
-      !current ||
-      !prev ||
-      new Date(match.playedAt).getTime() - new Date(prev.playedAt).getTime() >
-        SESSION_GAP_MS
-    ) {
-      sessions.push([match]);
-    } else {
-      current.push(match);
-    }
-  }
-  return sessions;
-}
+const GAME_IN_SESSION = ["1", "2", "3", "4+"] as const;
 
-export function buildTilt(matches: MatchHistoryMatch[]): DashboardResponse["tilt"] {
+/** `matches` must be newest first and without remakes. */
+export function buildTilt(
+  matches: MatchHistoryMatch[],
+): DashboardResponse["tilt"] {
   const sessions = sessionsOf(matches);
-  const buckets = { "1": { games: 0, wins: 0 }, "2": { games: 0, wins: 0 }, "3": { games: 0, wins: 0 }, "4+": { games: 0, wins: 0 } };
-  for (const session of sessions) {
-    session.forEach((match, index) => {
-      const key = index === 0 ? "1" : index === 1 ? "2" : index === 2 ? "3" : "4+";
-      buckets[key].games += 1;
-      if (match.win) buckets[key].wins += 1;
-    });
-  }
-
-  const hours = new Map<number, { games: number; wins: number }>();
-  for (const match of matches) {
-    const hour = new Date(match.playedAt).getHours();
-    const row = hours.get(hour) ?? { games: 0, wins: 0 };
-    row.games += 1;
-    if (match.win) row.wins += 1;
-    hours.set(hour, row);
-  }
+  const winrateByGameInSession = GAME_IN_SESSION.map((gameInSession, index) => {
+    const rows = sessions.flatMap((session) =>
+      gameInSession === "4+" ? session.slice(3) : session.slice(index, index + 1),
+    );
+    const wins = rows.filter((match) => match.win).length;
+    return {
+      gameInSession,
+      games: rows.length,
+      wins,
+      winrate: winrateOf(wins, rows.length - wins),
+    };
+  });
 
   const recent = matches.slice(0, 5);
-  const recentWins = recent.filter((m) => m.win).length;
-  const recentWinrate = recent.length
-    ? winrateOf(recentWins, recent.length - recentWins)
+  const recentWins = recent.filter((match) => match.win).length;
+  const recentWinrate = winrateOf(recentWins, recent.length - recentWins);
+  const sum = (key: "kills" | "deaths" | "assists") =>
+    recent.reduce((total, match) => total + match[key], 0);
+  const recentKda = recent.length
+    ? kdaRatio(sum("kills"), sum("deaths"), sum("assists"))
     : 0;
-  const recentKda =
-    recent.length > 0
-      ? Math.round(
-          (recent.reduce((n, m) => n + kdaRatio(m.kills, m.deaths, m.assists), 0) /
-            recent.length) *
-            100,
-        ) / 100
-      : 0;
-  const lossStreak = (() => {
-    let n = 0;
-    for (const match of matches) {
-      if (match.win) break;
-      n += 1;
-    }
-    return n;
-  })();
-  const score = Math.max(
-    0,
-    Math.min(100, Math.round(100 - recentWinrate + lossStreak * 8)),
-  );
-  const indicator: DashboardResponse["tilt"]["tilt"]["indicator"] =
-    score >= 62 || lossStreak >= 3 ? "tilted" : score >= 42 ? "warming" : "calm";
+  const firstWin = matches.findIndex((match) => match.win);
+  const lossStreak = firstWin < 0 ? matches.length : firstWin;
+  const score = recent.length
+    ? Math.min(100, Math.round(100 - recentWinrate + lossStreak * 8))
+    : 0;
 
-  const game3 = buckets["3"];
-  const game3Wr = game3.games ? winrateOf(game3.wins, game3.games - game3.wins) : 0;
-  const stopRule =
-    game3.games >= 2 && game3Wr < 45
-      ? `Tu porcentaje de victorias cae a ${game3Wr}% en la 3ª partida seguida. Para después de 2 derrotas en menos de 45 min.`
-      : "Para después de 2 derrotas seguidas o si la sesión supera 45 min en tilt.";
-
-  const currentSessionLength = sessions[sessions.length - 1]?.length ?? 0;
-
+  const third = winrateByGameInSession[2];
+  const rule = "Para después de 2 derrotas seguidas en la misma sesión.";
   return {
     sessionCount: sessions.length,
-    currentSessionLength,
-    winrateByGameInSession: (["1", "2", "3", "4+"] as const).map((gameInSession) => ({
-      gameInSession,
-      games: buckets[gameInSession].games,
-      wins: buckets[gameInSession].wins,
-      winrate: buckets[gameInSession].games
-        ? winrateOf(
-            buckets[gameInSession].wins,
-            buckets[gameInSession].games - buckets[gameInSession].wins,
-          )
-        : 0,
-    })),
-    performanceByHour: [...hours.entries()]
-      .sort((a, b) => a[0] - b[0])
-      .map(([hour, row]) => ({
-        hour,
-        label: `${String(hour).padStart(2, "0")}–${String((hour + 2) % 24).padStart(2, "0")}`,
-        games: row.games,
-        winrate: winrateOf(row.wins, row.games - row.wins),
-      })),
-    tilt: { score, indicator, recentWinrate, recentKda },
-    stopRule,
+    lastSessionLength: sessions.at(-1)?.length ?? 0,
+    winrateByGameInSession,
+    tilt: {
+      score,
+      indicator:
+        score >= 62 || lossStreak >= 3
+          ? "tilted"
+          : score >= 42
+            ? "warming"
+            : "calm",
+      recentGames: recent.length,
+      recentWinrate,
+      recentKda,
+    },
+    stopRule:
+      third.games >= 5 && third.winrate < 45
+        ? `Ganas ${third.winrate}% de tus terceras partidas de sesión. ${rule}`
+        : rule,
   };
 }
 
@@ -350,49 +306,45 @@ export function buildTeammates(
   matches: MatchHistoryMatch[],
   region: string,
 ): FrequentTeammate[] {
-  const map = new Map<
-    string,
-    {
-      riotId: string;
-      profileIconId: number;
-      games: number;
-      wins: number;
-      roles: Record<string, number>;
-      last: string;
-    }
-  >();
+  type Row = {
+    riotId: string;
+    profileIconId: number;
+    games: number;
+    wins: number;
+    roles: Map<PlayerRole, number>;
+    last: string;
+  };
+  const rows = new Map<string, Row>();
 
   for (const match of matches) {
     const self = match.participants.find((p) => p.isSelf);
     if (!self) continue;
     for (const mate of match.participants) {
-      if (mate.isSelf || mate.teamId !== self.teamId) continue;
+      if (mate.isSelf || !mate.riotId || mate.teamId !== self.teamId) continue;
       const key = mate.riotId.toLowerCase();
-      const row = map.get(key) ?? {
+      const row = rows.get(key) ?? {
         riotId: mate.riotId,
         profileIconId: mate.profileIconId,
         games: 0,
         wins: 0,
-        roles: {},
+        roles: new Map<PlayerRole, number>(),
         last: match.playedAt,
       };
       row.games += 1;
       if (match.win) row.wins += 1;
-      row.roles[mate.role] = (row.roles[mate.role] ?? 0) + 1;
+      if (mate.role) row.roles.set(mate.role, (row.roles.get(mate.role) ?? 0) + 1);
       if (match.playedAt > row.last) row.last = match.playedAt;
-      map.set(key, row);
+      rows.set(key, row);
     }
   }
 
-  return [...map.values()]
+  return [...rows.values()]
     .filter((row) => row.games >= 2)
     .sort((a, b) => b.games - a.games || b.wins - a.wins)
     .slice(0, 8)
     .map((row) => {
       const losses = row.games - row.wins;
       const winrate = winrateOf(row.wins, losses);
-      const usualRole = (Object.entries(row.roles).sort((a, b) => b[1] - a[1])[0]?.[0] ??
-        "Mid") as PlayerRole;
       return {
         riotId: row.riotId,
         region,
@@ -401,48 +353,48 @@ export function buildTeammates(
         wins: row.wins,
         losses,
         winrate,
-        usualRole,
+        usualRole:
+          [...row.roles.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
         tag: duoTagFor(winrate),
         lastPlayedTogetherAt: row.last,
       };
     });
 }
 
+const STOP_RULE_SESSIONS = 5;
+
 export function buildAppChallenges(
   matches: MatchHistoryMatch[],
   pool: DashboardResponse["pool"],
-  tilt: DashboardResponse["tilt"],
 ): DashboardResponse["challenges"]["app"] {
-  let streak = 0;
-  let best = 0;
-  for (const match of [...matches].reverse()) {
-    if (match.win) {
-      streak += 1;
-      best = Math.max(best, streak);
-    } else streak = 0;
-  }
-  const top3 = pool.all.slice(0, 3).reduce((n, row) => n + row.games, 0);
-  const focus =
-    pool.summary.analyzedGames > 0
-      ? Math.round((top3 / pool.summary.analyzedGames) * 100)
-      : 0;
-  const stopSessions = tilt.sessionCount
-    ? Math.min(5, tilt.sessionCount - (tilt.tilt.indicator === "tilted" ? 1 : 0))
-    : 0;
+  const sessions = sessionsOf(matches);
+  const bestStreak = Math.max(0, ...sessions.map(bestWinStreak));
+
+  const { analyzedGames } = pool.summary;
+  const topGames = pool.all.slice(0, 3).reduce((n, row) => n + row.games, 0);
+  const focus = analyzedGames ? Math.round((topGames / analyzedGames) * 100) : 0;
+
+  const newestFirst = [...sessions].reverse();
+  const firstBreak = newestFirst.findIndex(breaksStopRule);
+  const respected = firstBreak < 0 ? sessions.length : firstBreak;
+  const broken = sessions.filter(breaksStopRule).length;
 
   const rows = [
     {
       slug: "win-streak-3",
       name: "Racha limpia",
-      description: "Gana 3 partidas seguidas sin tilt (sesión <45 min).",
-      progress: Math.min(3, best),
+      description: "Gana 3 partidas seguidas en una misma sesión.",
+      detail: `Tu mejor racha en una sesión: ${bestStreak}`,
+      progress: Math.min(3, bestStreak),
       target: 3,
       unit: "victorias",
     },
     {
       slug: "main-focus",
       name: "Pool enfocado",
-      description: "Juega ≥70% de tus partidas en tus 3 mains reales.",
+      description:
+        "Juega al menos 70% de tus partidas con tus 3 campeones más jugados.",
+      detail: `${topGames} de ${analyzedGames} partidas analizadas`,
       progress: focus,
       target: 70,
       unit: "%",
@@ -450,41 +402,44 @@ export function buildAppChallenges(
     {
       slug: "stop-rule",
       name: "Regla de paro",
-      description: "Respeta la regla de paro 5 sesiones seguidas.",
-      progress: Math.max(0, stopSessions),
-      target: 5,
+      description: `Para tras 2 derrotas seguidas durante ${STOP_RULE_SESSIONS} sesiones consecutivas.`,
+      detail: `${sessions.length} sesiones revisadas · ${broken} sin respetar la regla`,
+      progress: Math.min(STOP_RULE_SESSIONS, respected),
+      target: STOP_RULE_SESSIONS,
       unit: "sesiones",
     },
   ];
 
-  return rows.map((row) => {
-    const percent = Math.min(100, Math.round((row.progress / row.target) * 100));
-    return {
-      ...row,
-      completed: row.progress >= row.target,
-      percent,
-    };
-  });
+  return rows.map((row) => ({
+    ...row,
+    completed: row.progress >= row.target,
+    percent: Math.min(100, Math.round((row.progress / row.target) * 100)),
+  }));
 }
 
+/** Crosses the player's mains with the official notes. Nothing else counts. */
 export function buildPatchImpact(
   pool: DashboardResponse["pool"],
+  notes: PatchNotes | null,
 ): DashboardResponse["patchImpact"] {
-  const keys = new Set(pool.all.map((row) => row.championKey));
-  const relevant = PATCH_NOTES.changes.filter(
-    (change) => change.championKey && keys.has(change.championKey),
+  if (!notes) {
+    return {
+      status: "unavailable",
+      patchVersion: null,
+      sourceUrl: PATCH_NOTES_URL,
+      verdict: "neutral",
+      verdictText: "No se pudieron leer las notas oficiales de Riot.",
+      relevantChanges: [],
+    };
+  }
+
+  const mains = new Set(pool.mains.map((row) => row.championKey));
+  const relevant = notes.changes.filter(
+    (change) => change.championKey && mains.has(change.championKey),
   );
-  const relevantChanges = relevant.map((change) => ({
-    championId: change.championKey ?? change.id,
-    championName: change.name,
-    changeType:
-      change.kind === "Buff" ? "buff" : change.kind === "Nerf" ? "nerf" : "adjust",
-    summary: change.changes[0] ?? change.metaImpact,
-    detail: change.metaImpact,
-  }));
-  const buffs = relevant.filter((c) => c.kind === "Buff").length;
-  const nerfs = relevant.filter((c) => c.kind === "Nerf").length;
-  const verdict: DashboardResponse["patchImpact"]["verdict"] =
+  const buffs = relevant.filter((change) => change.kind === "Buff").length;
+  const nerfs = relevant.filter((change) => change.kind === "Nerf").length;
+  const verdict =
     buffs > 0 && nerfs > 0
       ? "mixed"
       : buffs > 0
@@ -492,33 +447,29 @@ export function buildPatchImpact(
         : nerfs > 0
           ? "hurts"
           : "neutral";
-  const names = relevant.slice(0, 3).map((c) => c.name);
+  const names = relevant.map((change) => change.name).join(", ");
   const verdictText =
-    relevant.length === 0
-      ? "Ningún campeón de tu pool reciente aparece en el catálogo 16.24."
-      : `${names.join(", ")} aparecen en el parche 16.24. Impacto ${
-          verdict === "helps"
-            ? "favorable"
-            : verdict === "hurts"
-              ? "negativo"
-              : verdict === "mixed"
-                ? "mixto"
-                : "neutral"
-        } en tu pool.`;
+    mains.size === 0
+      ? "Todavía no hay mains claros en tus partidas recientes para cruzarlos con el parche."
+      : relevant.length === 0
+        ? `Ninguno de tus mains cambió en el parche ${notes.version}.`
+        : `Cambios del parche ${notes.version} en tus mains: ${names}.`;
 
   return {
-    patchVersion: PATCH_DISPLAY,
-    dataDragonVersion: DDRAGON_VERSION,
+    status: "ok",
+    patchVersion: notes.version,
+    sourceUrl: notes.url,
     verdict,
     verdictText,
-    netScore: Math.round((buffs - nerfs) * 10) / 10,
-    relevantChanges,
-    catalogSample: PATCH_NOTES.changes.slice(0, 3).map((change) => ({
-      championId: change.championKey ?? change.id,
+    relevantChanges: relevant.map((change) => ({
+      championKey: change.championKey ?? "",
       championName: change.name,
-      changeType:
-        change.kind === "Buff" ? "buff" : change.kind === "Nerf" ? "nerf" : "adjust",
-      summary: change.changes[0] ?? change.metaImpact,
+      kind: change.kind,
+      lines: change.groups.flatMap((group) =>
+        group.lines.map((line) =>
+          group.title ? `${group.title} — ${line}` : line,
+        ),
+      ),
     })),
   };
 }

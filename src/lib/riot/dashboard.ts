@@ -1,10 +1,10 @@
 import type { DashboardResponse } from "../api";
-import { DDRAGON_VERSION, PATCH_DISPLAY, profileIconUrl } from "../ddragon";
+import { profileIconUrl } from "../ddragon";
 import { retosLabel } from "../labels";
-import { buildProfileModules } from "../history";
-import { buildLiveGame } from "../live-game";
-import { buildMockDashboard, DEMO_PROFILES } from "../mock-dashboard";
-import { normalizeRegion } from "../regions";
+import type { LiveGame, LiveGameStatus } from "../live-game-types";
+import type { PatchNotes } from "../patch-types";
+import { winrateOf } from "../stats";
+import { loadAccount } from "./account";
 import {
   buildAppChallenges,
   buildPatchImpact,
@@ -13,220 +13,202 @@ import {
   buildTilt,
   matchToHistory,
 } from "./analysis";
-import {
-  canUseRiot,
-  mapPool,
-  riotGet,
-  riotKeyState,
-} from "./client";
-import { loadChampionIndex } from "./ddragon-index";
-import { isRiotAuthError, isRiotNotFound, RiotHttpError } from "./errors";
+import { assertRiotKey, riotGet } from "./client";
+import { championsById } from "./ddragon-index";
+import { isRiotKeyUnavailable } from "./errors";
 import { loadLiveGame } from "./live";
-import { platformUrl, regionalUrl } from "./routing";
+import { loadMatches, loadMatchIds, newestFirst } from "./matches";
+import { loadPatchNotes } from "./patch-notes";
+import { platformUrl } from "./routing";
 import type {
-  RiotAccount,
+  RiotChallengeConfig,
   RiotChallengePlayer,
   RiotLeagueEntry,
   RiotMastery,
-  RiotMatch,
   RiotSummoner,
 } from "./types";
 
-const MATCH_COUNT = 16;
+/** Covers the last 50 with room for a few remakes, inside the 2-minute budget. */
+const PROFILE_MATCHES = 55;
+const QUEUE_IDS = [420, 440, 450];
 
-function isDemoProfile(riotId: string, region: string): boolean {
-  const id = riotId.trim().toLowerCase();
-  const platform = region.trim().toLowerCase();
-  return DEMO_PROFILES.some(
-    (row) =>
-      row.riotId.toLowerCase() === id && row.region.toLowerCase() === platform,
-  );
+const CHALLENGE_LEVELS = [
+  "IRON",
+  "BRONZE",
+  "SILVER",
+  "GOLD",
+  "PLATINUM",
+  "DIAMOND",
+  "MASTER",
+  "GRANDMASTER",
+  "CHALLENGER",
+];
+/** Ids 0 to 5 are Riot's category totals, not challenges. */
+const LAST_CATEGORY_ID = 5;
+
+/** Optional sections report themselves as missing instead of failing the page. */
+async function optional<T>(task: Promise<T>): Promise<T | null> {
+  try {
+    return await task;
+  } catch (err) {
+    if (isRiotKeyUnavailable(err)) throw err;
+    return null;
+  }
 }
 
-function withMockMeta(riotId: string, region: string): DashboardResponse {
-  const mock = buildMockDashboard(riotId, region);
-  const modules = buildProfileModules(
-    mock.meta.riotId,
-    mock.meta.region,
-    mock.meta.profileIconId ?? 29,
-  );
-  return {
-    ...mock,
-    meta: {
-      ...mock.meta,
-      usingMockData: true,
-      dataSource: "mock",
-      briefSummary: mock.meta.briefSummary,
-    },
-    matchHistory: modules.matchHistory,
-    teammates: modules.teammates,
-    liveGame: buildLiveGame(mock.meta.riotId, mock.meta.region),
-  };
+function trimChallengeConfig(rows: RiotChallengeConfig[]): RiotChallengeConfig[] {
+  return rows.map((row) => ({
+    id: row.id,
+    localizedNames: { es_MX: { name: row.localizedNames?.es_MX?.name } },
+    thresholds: row.thresholds,
+  }));
 }
+
+function closestChallenges(
+  player: RiotChallengePlayer | null,
+  config: RiotChallengeConfig[] | null,
+): DashboardResponse["challenges"]["official"]["closestToNextTier"] {
+  const configById = new Map(config?.map((row) => [row.id, row]));
+  return (player?.challenges ?? [])
+    .flatMap((row) => {
+      const info = configById.get(row.challengeId);
+      const name = info?.localizedNames?.es_MX?.name;
+      if (row.challengeId <= LAST_CATEGORY_ID || !name) return [];
+      const value = row.value ?? 0;
+      const current = CHALLENGE_LEVELS.indexOf(row.level ?? "");
+      const nextLevel = CHALLENGE_LEVELS.slice(current + 1).find(
+        (level) => (info?.thresholds?.[level] ?? 0) > value,
+      );
+      const target = nextLevel ? info?.thresholds?.[nextLevel] : undefined;
+      if (!nextLevel || !target || value <= 0) return [];
+      return [
+        {
+          challengeId: row.challengeId,
+          name,
+          level: row.level ?? "",
+          nextLevel,
+          value,
+          target,
+          percent: Math.floor((value / target) * 100),
+        },
+      ];
+    })
+    .sort((a, b) => b.value / b.target - a.value / a.target)
+    .slice(0, 3);
+}
+
+export type DashboardOptions = {
+  matchCount?: number;
+  /** Skip live game, challenges, mastery and patch notes. */
+  light?: boolean;
+};
 
 export async function loadDashboardPayload(
   riotId: string,
-  region: string,
-): Promise<DashboardResponse> {
-  const platform = normalizeRegion(region);
-  const id = riotId.trim();
-  const state = riotKeyState();
-  if (state !== "live" || !canUseRiot()) {
-    return withMockMeta(id, platform);
-  }
-
-  try {
-    return await buildLiveDashboard(id, platform);
-  } catch (err) {
-    if (isRiotAuthError(err)) {
-      return withMockMeta(id, platform);
-    }
-    if (isRiotNotFound(err) && isDemoProfile(id, platform)) {
-      return withMockMeta(id, platform);
-    }
-    throw err;
-  }
-}
-
-async function buildLiveDashboard(
-  riotId: string,
   platform: string,
+  { matchCount = PROFILE_MATCHES, light = false }: DashboardOptions = {},
 ): Promise<DashboardResponse> {
-  const hash = riotId.lastIndexOf("#");
-  if (hash <= 0) {
-    throw new RiotHttpError("Riot ID inválido", 400, "invalid_riot_id");
-  }
-  const gameName = riotId.slice(0, hash).trim();
-  const tagLine = riotId.slice(hash + 1).trim();
+  assertRiotKey();
+  const account = await loadAccount(riotId, platform);
+  const puuid = encodeURIComponent(account.puuid);
+  const skipped = Promise.resolve(null);
 
-  const account = await riotGet<RiotAccount>(
-    regionalUrl(
-      platform,
-      `/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(gameName)}/${encodeURIComponent(tagLine)}`,
-    ),
-    { ttlSeconds: 300 },
-  );
-  if (!account) {
-    throw new RiotHttpError("Jugador no encontrado", 404, "riot_not_found");
-  }
-
-  const canonicalId = `${account.gameName}#${account.tagLine}`;
-  const { byId } = await loadChampionIndex();
-
-  const [summoner, league, mastery, challenges, matchIds] = await Promise.all([
+  const [
+    summoner,
+    league,
+    idLists,
+    championIndex,
+    mastery,
+    challenges,
+    challengeConfig,
+    notes,
+  ] = await Promise.all([
     riotGet<RiotSummoner>(
-      platformUrl(
-        platform,
-        `/lol/summoner/v4/summoners/by-puuid/${encodeURIComponent(account.puuid)}`,
-      ),
-      { ttlSeconds: 180 },
+      platformUrl(platform, `/lol/summoner/v4/summoners/by-puuid/${puuid}`),
+      { ttlSeconds: 180, allow404: true },
     ),
     riotGet<RiotLeagueEntry[]>(
-      platformUrl(
-        platform,
-        `/lol/league/v4/entries/by-puuid/${encodeURIComponent(account.puuid)}`,
-      ),
+      platformUrl(platform, `/lol/league/v4/entries/by-puuid/${puuid}`),
       { ttlSeconds: 120 },
     ),
-    riotGet<RiotMastery[]>(
-      platformUrl(
-        platform,
-        `/lol/champion-mastery/v4/champion-masteries/by-puuid/${encodeURIComponent(account.puuid)}`,
+    Promise.all(
+      QUEUE_IDS.map((queue) =>
+        loadMatchIds(platform, account.puuid, queue, matchCount),
       ),
-      { ttlSeconds: 180 },
     ),
-    riotGet<RiotChallengePlayer>(
-      platformUrl(
-        platform,
-        `/lol/challenges/v1/player-data/${encodeURIComponent(account.puuid)}`,
-      ),
-      { ttlSeconds: 300, allow404: true },
-    ),
-    riotGet<string[]>(
-      regionalUrl(
-        platform,
-        `/lol/match/v5/matches/by-puuid/${encodeURIComponent(account.puuid)}/ids?start=0&count=${MATCH_COUNT}`,
-      ),
-      { ttlSeconds: 60 },
-    ),
+    championsById(),
+    light
+      ? skipped
+      : optional(
+          riotGet<RiotMastery[]>(
+            platformUrl(
+              platform,
+              `/lol/champion-mastery/v4/champion-masteries/by-puuid/${puuid}`,
+            ),
+            { ttlSeconds: 180 },
+          ),
+        ),
+    light
+      ? skipped
+      : optional(
+          riotGet<RiotChallengePlayer>(
+            platformUrl(platform, `/lol/challenges/v1/player-data/${puuid}`),
+            { ttlSeconds: 300, allow404: true },
+          ),
+        ),
+    light
+      ? skipped
+      : optional(
+          riotGet<RiotChallengeConfig[]>(
+            platformUrl(platform, "/lol/challenges/v1/challenges/config"),
+            { ttlSeconds: 86_400, persist: true, trim: trimChallengeConfig },
+          ),
+        ),
+    light ? skipped : loadPatchNotes(),
   ]);
 
-  const ids = matchIds ?? [];
-  const rawMatches = await mapPool(ids, async (matchId) => {
-    try {
-      return await riotGet<RiotMatch>(
-        regionalUrl(
-          platform,
-          `/lol/match/v5/matches/${encodeURIComponent(matchId)}`,
-        ),
-        { ttlSeconds: 3600 },
-      );
-    } catch {
-      return null;
-    }
-  });
+  const ids = newestFirst(idLists.flat()).slice(0, matchCount);
+  const loaded = await loadMatches(platform, ids);
+  const history = loaded.values
+    .map((row) => matchToHistory(row, account.puuid, platform, championIndex))
+    .filter((row) => row !== null)
+    .sort((a, b) => Date.parse(b.playedAt) - Date.parse(a.playedAt));
+  const counted = history.filter((match) => !match.remake);
 
-  const matches = rawMatches
-    .filter((row): row is RiotMatch => Boolean(row))
-    .map((row) => matchToHistory(row, account.puuid, platform, byId))
-    .filter((row): row is NonNullable<typeof row> => Boolean(row))
-    .sort(
-      (a, b) => new Date(b.playedAt).getTime() - new Date(a.playedAt).getTime(),
+  let liveGame: LiveGame | null = null;
+  let liveGameStatus: LiveGameStatus = "unavailable";
+  if (!light) {
+    const live = await optional(
+      loadLiveGame(account.puuid, platform, history).then((game) => ({ game })),
     );
+    if (live) {
+      liveGame = live.game;
+      liveGameStatus = live.game ? "in_game" : "not_in_game";
+    }
+  }
 
-  const pool = buildPool(matches, mastery ?? []);
-  const tilt = buildTilt(matches);
-  const teammates = buildTeammates(matches, platform);
-  const liveGame = await loadLiveGame(
-    account.puuid,
-    canonicalId,
-    platform,
-    matches.map((m) => ({ championId: m.championId, win: m.win })),
-  ).catch(() => null);
-
-  const officialLevel = challenges?.totalPoints?.level ?? null;
-  const closest = [...(challenges?.challenges ?? [])]
-    .filter((row) => (row.percentile ?? 0) >= 50 && row.level)
-    .sort((a, b) => (b.percentile ?? 0) - (a.percentile ?? 0))
-    .slice(0, 3)
-    .map((row) => ({
-      challengeId: row.challengeId,
-      level: row.level ?? "",
-      value: row.value ?? 0,
-      percentile: Math.round((row.percentile ?? 0) * 10) / 10,
-      note: `Percentil ${Math.round(row.percentile ?? 0)}`,
-    }));
-
-  const profileIconId = summoner?.profileIconId ?? 29;
-  const mains = pool.mains.length;
-  const wr =
-    pool.summary.analyzedGames > 0
-      ? Math.round(
-          (pool.all.reduce((n, row) => n + row.wins, 0) /
-            pool.summary.analyzedGames) *
-            1000,
-        ) / 10
-      : 0;
+  const pool = buildPool(counted, mastery);
+  const wins = counted.filter((match) => match.win).length;
+  const totalLevel = challenges?.totalPoints?.level ?? null;
+  const profileIconId = summoner?.profileIconId ?? null;
 
   return {
     meta: {
-      riotId: canonicalId,
+      riotId: `${account.gameName}#${account.tagLine}`,
       region: platform,
       puuid: account.puuid,
-      usingMockData: false,
-      dataSource: "riot",
-      patchVersion: PATCH_DISPLAY,
-      dataDragonVersion: DDRAGON_VERSION,
-      matchCount: matches.length,
-      lastSync: new Date().toISOString(),
+      patchVersion: (notes as PatchNotes | null)?.version ?? null,
+      matchCount: history.length,
+      requestedMatches: ids.length,
+      remakes: history.length - counted.length,
       lastUpdatedAt: new Date().toISOString(),
-      nextRefreshAt: new Date(Date.now() + 15_000).toISOString(),
-      refreshCooldownSeconds: 15,
-      refreshAvailable: true,
       profileIconId,
-      profileIconUrl: profileIconUrl(profileIconId),
-      summonerLevel: summoner?.summonerLevel ?? 1,
-      briefSummary: `${mains} mains · WR ${wr}% · ${matches.length} partidas`,
+      profileIconUrl: profileIconId === null ? null : profileIconUrl(profileIconId),
+      summonerLevel: summoner?.summonerLevel ?? null,
+      briefSummary:
+        counted.length > 0
+          ? `${pool.mains.length} ${pool.mains.length === 1 ? "main" : "mains"} · WR ${winrateOf(wins, counted.length - wins)}% · ${counted.length} partidas`
+          : "Sin partidas recientes de Solo/Duo, Flex o ARAM",
     },
     rank: (league ?? []).map((entry) => ({
       queueType: entry.queueType,
@@ -237,20 +219,30 @@ async function buildLiveDashboard(
       losses: entry.losses,
     })),
     pool,
-    tilt,
+    tilt: buildTilt(counted),
     challenges: {
       official: {
-        title: officialLevel ? retosLabel(officialLevel) : "Retos",
-        totalLevel: officialLevel,
+        available: challenges !== null,
+        title: retosLabel(totalLevel),
+        totalLevel,
         totalPoints: challenges?.totalPoints?.current ?? null,
         totalMax: challenges?.totalPoints?.max ?? null,
-        closestToNextTier: closest,
+        closestToNextTier: closestChallenges(challenges, challengeConfig),
       },
-      app: buildAppChallenges(matches, pool, tilt),
+      app: buildAppChallenges(counted, pool),
     },
-    patchImpact: buildPatchImpact(pool),
-    matchHistory: matches,
-    teammates,
+    patchImpact: buildPatchImpact(pool, notes),
+    matchHistory: history,
+    teammates: buildTeammates(counted, platform),
     liveGame,
+    liveGameStatus,
   };
+}
+
+/** Partial results must not stay in the shared cache. */
+export function isPartialDashboard(data: DashboardResponse): boolean {
+  return (
+    data.meta.matchCount < data.meta.requestedMatches ||
+    data.liveGameStatus === "unavailable"
+  );
 }

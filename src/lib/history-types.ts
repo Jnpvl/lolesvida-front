@@ -1,6 +1,3 @@
-/** Contract for match history and frequent teammates.
- * Shapes stay stable so a future `lolesvida-api` payload can replace the mock. */
-
 export type MatchQueue = "Solo/Duo" | "Flex" | "ARAM";
 
 export type PlayerRole = "Top" | "Jungla" | "Mid" | "ADC" | "Soporte";
@@ -8,13 +5,15 @@ export type PlayerRole = "Top" | "Jungla" | "Mid" | "ADC" | "Soporte";
 export type DuoTag = "winning_duo" | "neutral" | "trap_duo";
 
 export type MatchParticipant = {
-  riotId: string;
+  /** Null when Riot hides the player's name. */
+  riotId: string | null;
   region: string;
   championId: number;
   championName: string;
   championKey: string;
   teamId: 100 | 200;
-  role: PlayerRole;
+  /** Null in ARAM and when Riot reports no lane. */
+  role: PlayerRole | null;
   kills: number;
   deaths: number;
   assists: number;
@@ -30,6 +29,8 @@ export type MatchHistoryMatch = {
   matchId: string;
   queue: MatchQueue;
   queueId: 420 | 440 | 450;
+  /** Remakes stay in the list but never count towards any stat. */
+  remake: boolean;
   win: boolean;
   championId: number;
   championName: string;
@@ -42,6 +43,7 @@ export type MatchHistoryMatch = {
   killParticipation: number;
   damage: number;
   durationSeconds: number;
+  /** End of the match. */
   playedAt: string;
   items: number[];
   spells: [string, string];
@@ -56,7 +58,8 @@ export type FrequentTeammate = {
   wins: number;
   losses: number;
   winrate: number;
-  usualRole: PlayerRole;
+  /** Null when you only shared matches without lanes. */
+  usualRole: PlayerRole | null;
   tag: DuoTag;
   lastPlayedTogetherAt: string;
 };

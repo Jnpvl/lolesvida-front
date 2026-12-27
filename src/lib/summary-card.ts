@@ -1,4 +1,5 @@
 import type { DashboardResponse } from "./api";
+import { regionLabel } from "./regions";
 
 function wrapText(
   ctx: CanvasRenderingContext2D,
@@ -50,10 +51,10 @@ export async function renderSummaryPng(
   ctx.font = "600 36px Inter, system-ui, sans-serif";
   ctx.fillText("lolesvida", 72, 110);
 
-  ctx.fillStyle = "#6B7280";
+  ctx.fillStyle = "#4B5563";
   ctx.font = "500 22px Inter, system-ui, sans-serif";
   ctx.fillText(
-    `${data.meta.riotId}  ·  ${data.meta.region.toUpperCase()}  ·  Patch ${data.meta.patchVersion}`,
+    `${data.meta.riotId}  ·  ${regionLabel(data.meta.region)}${data.meta.patchVersion ? `  ·  Parche ${data.meta.patchVersion}` : ""}`,
     72,
     150,
   );
@@ -66,13 +67,13 @@ export async function renderSummaryPng(
   const mains = data.pool.mains.slice(0, 3);
   ctx.font = "500 22px Inter, system-ui, sans-serif";
   if (mains.length === 0) {
-    ctx.fillStyle = "#6B7280";
+    ctx.fillStyle = "#4B5563";
     ctx.fillText("Aún no hay mains clasificados", 72, 250);
   } else {
     mains.forEach((m, i) => {
       ctx.fillStyle = "#111827";
       ctx.fillText(
-        `${i + 1}. ${m.championName}  —  ${m.winrate}% WR · ${m.games} games`,
+        `${i + 1}. ${m.championName}  —  ${m.winrate}% WR · ${m.games} partidas`,
         72,
         250 + i * 36,
       );
@@ -85,7 +86,7 @@ export async function renderSummaryPng(
   ctx.font = "600 24px Inter, system-ui, sans-serif";
   ctx.fillText("Pick trampa", 72, 380);
   ctx.font = "500 22px Inter, system-ui, sans-serif";
-  ctx.fillStyle = "#DC2626";
+  ctx.fillStyle = "#B91C1C";
   ctx.fillText(
     trap
       ? `${trap.championName} · ${trap.winrate}% WR en ${trap.games} partidas`
@@ -103,10 +104,10 @@ export async function renderSummaryPng(
   wrapText(ctx, data.tilt.stopRule, 72, 518, width - 160, 28);
 
   // Disclaimer
-  ctx.fillStyle = "#9CA3AF";
+  ctx.fillStyle = "#4B5563";
   ctx.font = "400 14px Inter, system-ui, sans-serif";
   ctx.fillText(
-    "Not endorsed by Riot Games. Riot Games and all associated properties are trademarks of Riot Games, Inc.",
+    "Sin respaldo de Riot Games. Riot Games y sus propiedades son marcas de Riot Games, Inc.",
     72,
     height - 56,
   );

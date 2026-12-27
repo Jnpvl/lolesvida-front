@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AssetIcon } from "@/components/AssetIcon";
+import { FilterGroup } from "@/components/FilterGroup";
 import { ChampRow, DashboardResponse } from "@/lib/api";
 import { championPath } from "@/lib/champion-path";
 import { wrBarClass, wrTextClass } from "@/lib/stats";
@@ -14,19 +15,11 @@ type SortDir = "asc" | "desc";
 
 function matchesFilter(row: ChampRow, filter: MapFilter) {
   if (filter === "all") return true;
-  if (filter === "aram") {
-    return row.mapFocus === "ARAM" || (row.queues["ARAM"] ?? 0) > 0;
-  }
-  const aram = row.queues["ARAM"] ?? 0;
-  const sr =
-    (row.queues["Solo/Duo"] ?? 0) +
-    (row.queues["Flex"] ?? 0) +
-    (row.queues["Normal Draft"] ?? 0) +
-    (row.queues["Normal Blind"] ?? 0);
-  return row.mapFocus !== "ARAM" || sr > aram;
+  if (filter === "aram") return (row.queues["ARAM"] ?? 0) > 0;
+  return (row.queues["Solo/Duo"] ?? 0) + (row.queues["Flex"] ?? 0) > 0;
 }
 
-function Pill({ kind }: { kind: string }) {
+function Pill({ kind }: { kind: ChampRow["classification"] }) {
   if (kind === "main") {
     return (
       <span className="rounded-full bg-[var(--good)]/15 px-2 py-0.5 text-xs font-medium text-[var(--good)]">
@@ -41,6 +34,13 @@ function Pill({ kind }: { kind: string }) {
       </span>
     );
   }
+  if (kind === "situational") {
+    return (
+      <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-xs font-medium text-[var(--muted)]">
+        Situacional
+      </span>
+    );
+  }
   return (
     <span className="rounded-full bg-[var(--warn)]/15 px-2 py-0.5 text-xs font-medium text-[var(--warn)]">
       Oportunidad
@@ -48,10 +48,10 @@ function Pill({ kind }: { kind: string }) {
   );
 }
 
-const FILTERS: { id: MapFilter; label: string }[] = [
-  { id: "all", label: "Todo" },
-  { id: "sr", label: "Grieta" },
-  { id: "aram", label: "ARAM" },
+const FILTERS: { value: MapFilter; label: string }[] = [
+  { value: "all", label: "Todo" },
+  { value: "sr", label: "Grieta" },
+  { value: "aram", label: "ARAM" },
 ];
 
 const SORTS: { id: SortKey; label: string }[] = [
@@ -62,12 +62,11 @@ const SORTS: { id: SortKey; label: string }[] = [
 ];
 
 function sortValue(row: ChampRow, key: SortKey): number {
-  if (key === "csPerMin") return row.csPerMin ?? -1;
   return row[key];
 }
 
 export function PoolTable({ pool }: Props) {
-  const [filter, setFilter] = useState<MapFilter>("sr");
+  const [filter, setFilter] = useState<MapFilter>("all");
   const [sortKey, setSortKey] = useState<SortKey>("games");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
 
@@ -107,32 +106,23 @@ export function PoolTable({ pool }: Props) {
             <span className="tabular">{pool.summary.srGames}</span> Grieta ·{" "}
             <span className="tabular">{pool.summary.aramGames}</span> ARAM
           </p>
+          {filter !== "all" && (
+            <p className="text-xs text-[var(--muted)]">
+              Cada campeón suma sus partidas de todas las colas.
+            </p>
+          )}
         </div>
-        <div
-          className="inline-flex rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5"
-          role="group"
-          aria-label="Filtro de mapa"
-        >
-          {FILTERS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setFilter(item.id)}
-              className={`rounded px-3 py-1.5 text-sm transition ${
-                filter === item.id
-                  ? "bg-[var(--accent)] text-white"
-                  : "text-[var(--muted)] hover:text-[var(--text)]"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        <FilterGroup
+          label="Filtro de mapa"
+          options={FILTERS}
+          value={filter}
+          onChange={setFilter}
+        />
       </div>
 
       {rows.length === 0 ? (
         <p className="rounded-md border border-dashed border-[var(--border)] px-4 py-10 text-center text-sm text-[var(--muted)]">
-          Sin campeones para este filtro.
+          Sin campeones en las partidas analizadas para este filtro.
         </p>
       ) : (
         <div className="max-w-full overflow-x-auto">
@@ -157,7 +147,7 @@ export function PoolTable({ pool }: Props) {
                       <button
                         type="button"
                         onClick={() => toggleSort(column.id)}
-                        className={`inline-flex w-full items-center gap-1 px-2 py-2 text-left sm:px-3 ${
+                        className={`inline-flex min-h-10 w-full items-center gap-1 px-2 text-left sm:px-3 ${
                           active ? "text-[var(--text)]" : "hover:text-[var(--text)]"
                         }`}
                       >
@@ -189,7 +179,8 @@ export function PoolTable({ pool }: Props) {
                           {champ.championName}
                         </p>
                         <p className="text-[11px] text-[var(--muted)]">
-                          M{champ.masteryLevel} · {champ.primaryQueue}
+                          {champ.masteryLevel !== null && `M${champ.masteryLevel} · `}
+                          {champ.primaryQueue}
                         </p>
                       </div>
                     </Link>
@@ -217,7 +208,7 @@ export function PoolTable({ pool }: Props) {
                     {champ.kda}
                   </td>
                   <td className="tabular px-2 py-2.5 text-[var(--muted)] sm:px-3">
-                    {champ.csPerMin != null ? champ.csPerMin.toFixed(1) : "—"}
+                    {champ.csPerMin.toFixed(1)}
                   </td>
                   <td className="px-2 py-2.5 sm:px-3">
                     <Pill kind={champ.classification} />

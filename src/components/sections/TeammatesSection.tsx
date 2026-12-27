@@ -73,7 +73,7 @@ export function TeammatesCard({
       <button
         type="button"
         onClick={onShowAll}
-        className="mt-3 text-xs font-medium text-[var(--accent)] hover:underline"
+        className="mt-1 min-h-10 text-xs font-medium text-[var(--accent)] hover:underline"
       >
         Ver todos
       </button>
@@ -85,7 +85,7 @@ export function TeammatesList({ teammates }: { teammates: FrequentTeammate[] }) 
   if (teammates.length === 0) {
     return (
       <p className="rounded-md border border-dashed border-[var(--border)] px-4 py-10 text-center text-sm text-[var(--muted)]">
-        Aún no hay compañeros frecuentes.
+        Nadie se repite en tu equipo en las partidas analizadas.
       </p>
     );
   }
@@ -118,7 +118,9 @@ export function TeammatesList({ teammates }: { teammates: FrequentTeammate[] }) 
                   className="block truncate text-sm font-medium text-[var(--text)] hover:text-[var(--accent)]"
                 />
                 <p className="text-[11px] text-[var(--muted)]">
-                  Rol habitual: {mate.usualRole}
+                  {mate.usualRole
+                    ? `Rol habitual: ${mate.usualRole}`
+                    : "Solo partidas de ARAM"}
                 </p>
               </div>
             </div>

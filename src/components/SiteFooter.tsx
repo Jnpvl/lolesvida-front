@@ -7,16 +7,16 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-6xl flex-col gap-6">
         <AdSlot slotId="footer-banner" label="Anuncio pie de página" />
 
-        <div className="flex flex-wrap gap-4">
+        <div className="flex flex-wrap gap-x-5">
           <Link
             href="/terms"
-            className="underline-offset-4 hover:text-[var(--text)] hover:underline"
+            className="inline-flex min-h-10 items-center underline-offset-4 hover:text-[var(--text)] hover:underline"
           >
             Términos de servicio
           </Link>
           <Link
             href="/privacy"
-            className="underline-offset-4 hover:text-[var(--text)] hover:underline"
+            className="inline-flex min-h-10 items-center underline-offset-4 hover:text-[var(--text)] hover:underline"
           >
             Política de privacidad
           </Link>
@@ -24,7 +24,7 @@ export function SiteFooter() {
             href="https://www.riotgames.com/en/legal"
             target="_blank"
             rel="noopener noreferrer"
-            className="underline-offset-4 hover:text-[var(--text)] hover:underline"
+            className="inline-flex min-h-10 items-center underline-offset-4 hover:text-[var(--text)] hover:underline"
           >
             Riot Legal Jibber Jabber
           </a>
