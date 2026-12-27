@@ -68,11 +68,13 @@ export default async function RootLayout({
       <head>
         <ThemeScript />
       </head>
-      <body className={`${inter.variable} antialiased`}>
+      <body className={`${inter.variable} flex min-h-dvh flex-col antialiased`}>
         <ThemeProvider>
           <PatchProvider version={release?.version ?? null}>
-            <LegalHeader />
-            {children}
+            <div className="flex-1">
+              <LegalHeader />
+              {children}
+            </div>
             <SiteFooter />
           </PatchProvider>
         </ThemeProvider>

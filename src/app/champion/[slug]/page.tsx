@@ -41,7 +41,7 @@ export default async function ChampionPage({ params }: Props) {
   ]);
   if (!champion) {
     return (
-      <div className="min-h-screen">
+      <div>
         <AppHeader />
         <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
           <h1 className="text-xl font-semibold text-[var(--text)]">
