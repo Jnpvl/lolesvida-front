@@ -27,16 +27,16 @@ The home page is only a search box. Profiles live at `/summoner/<region>/<Nombre
 
 | Route | Source |
 |-------|--------|
-| `/api/dashboard?riotId&region` | Last 55 Solo/Duo, Flex and ARAM matches, rank, mastery, challenges, live game |
+| `/api/dashboard?riotId&region` | Last 20 Solo/Duo, Flex and ARAM matches, rank, mastery, challenges, live game |
 | `/api/live?riotId&region` | spectator-v5 |
-| `/api/compare?aRiotId&aRegion&bRiotId&bRegion` | Last 20 matches of each player |
+| `/api/compare?aRiotId&aRegion&bRiotId&bRegion` | Last 20 matches of each player, all queues together |
 | `/api/leaderboard?region&queue&tier` | league-v4 Challenger, Grandmaster and Master |
 | `/api/builds/[slug]?region`, `/api/meta?region` | Recent Solo/Duo matches of the region's top 10 Challenger players |
 | `/api/champions` | Data Dragon champion list |
 
 Errors are JSON (`error`, `message`, `statusCode`): `400 invalid_riot_id` / `invalid_region`, `404 riot_not_found`, `429 riot_rate_limited`, `502 riot_unavailable`, `503 riot_key_unavailable`.
 
-The Riot client stays under a development key (20 requests/s, 100 every 2 min) per server instance and caches finished matches for 7 days. A first profile load takes about 75 requests, so a second new profile within 2 minutes may load incomplete; the page says when that happens. Partial results are never cached.
+The Riot client stays under a development key (20 requests/s, 100 every 2 min) per server instance and caches finished matches for 7 days. Profiles, `/compare` and the OG image load the latest 20 matches per player (`PROFILE_MATCHES`). A first profile load takes about 30 requests, plus one per player when a match is live. If Riot returns only part of the data, the page shows what loaded without a notice, and that response is never cached. The error states appear only when nothing loads.
 
 ## Compliance
 

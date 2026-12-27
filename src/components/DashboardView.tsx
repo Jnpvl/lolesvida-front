@@ -113,17 +113,6 @@ export function DashboardView({ riotId, region }: Props) {
               refreshing={loading}
             />
 
-            {data.meta.matchCount < data.meta.requestedMatches && (
-              <p
-                role="status"
-                className="rounded-md border border-[var(--warn)]/40 bg-[var(--warn)]/5 px-4 py-3 text-sm text-[var(--text)]"
-              >
-                Se analizaron {data.meta.matchCount} de{" "}
-                {data.meta.requestedMatches} partidas porque Riot no entregó el
-                resto. Actualiza en un par de minutos para completarlas.
-              </p>
-            )}
-
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
               <div className="min-w-0 space-y-4">
                 <nav

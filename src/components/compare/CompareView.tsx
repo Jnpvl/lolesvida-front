@@ -13,11 +13,10 @@ import type {
   CompareResult,
   CompareSide,
 } from "@/lib/compare";
+import { PROFILE_MATCHES } from "@/lib/history-types";
 import { regionLabel } from "@/lib/regions";
 import { wrTextClass } from "@/lib/stats";
 import { isRiotId } from "@/lib/summoner-url";
-
-type Comparison = CompareResult & { partial: boolean };
 
 type PickerState = {
   riotId: string;
@@ -189,7 +188,7 @@ export function CompareView() {
   const [hint, setHint] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<FriendlyError | null>(null);
-  const [result, setResult] = useState<Comparison | null>(null);
+  const [result, setResult] = useState<CompareResult | null>(null);
   const request = useRef<AbortController | null>(null);
 
   useEffect(() => () => request.current?.abort(), []);
@@ -207,7 +206,7 @@ export function CompareView() {
     setResult(null);
     setLoading(true);
     try {
-      const next = await getJson<Comparison>(
+      const next = await getJson<CompareResult>(
         "/api/compare",
         {
           aRiotId: a.riotId.trim(),
@@ -240,8 +239,8 @@ export function CompareView() {
             Comparar 1v1
           </h1>
           <p className="mt-1 text-sm text-[var(--muted)]">
-            Dos invocadores lado a lado con sus últimas 20 partidas de Solo/Duo,
-            Flex y ARAM
+            Dos invocadores lado a lado con sus últimas {PROFILE_MATCHES}{" "}
+            partidas de Solo/Duo, Flex y ARAM
           </p>
         </div>
 
@@ -283,7 +282,7 @@ export function CompareView() {
   );
 }
 
-function Results({ result }: { result: Comparison }) {
+function Results({ result }: { result: CompareResult }) {
   const metrics: Array<{
     key: CompareMetricKey;
     label: string;
@@ -336,12 +335,6 @@ function Results({ result }: { result: Comparison }) {
 
   return (
     <section className="space-y-5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-5">
-      {result.partial && (
-        <p role="status" className="text-sm text-[var(--warn)]">
-          Riot no entregó todas las partidas. Vuelve a comparar en un par de
-          minutos para completarlas.
-        </p>
-      )}
       <div className="grid gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
         <SideHeader side={result.a} />
         <p className="text-center text-xs font-medium uppercase tracking-wide text-[var(--muted)]">

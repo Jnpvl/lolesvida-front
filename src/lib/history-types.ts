@@ -1,3 +1,6 @@
+/** Latest matches a profile loads, across Solo/Duo, Flex and ARAM together. */
+export const PROFILE_MATCHES = 20;
+
 export type MatchQueue = "Solo/Duo" | "Flex" | "ARAM";
 
 export type PlayerRole = "Top" | "Jungla" | "Mid" | "ADC" | "Soporte";

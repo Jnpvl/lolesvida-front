@@ -1,5 +1,6 @@
 import type { DashboardResponse } from "../api";
 import { profileIconUrl } from "../ddragon";
+import { PROFILE_MATCHES } from "../history-types";
 import { retosLabel } from "../labels";
 import type { LiveGame, LiveGameStatus } from "../live-game-types";
 import type { PatchNotes } from "../patch-types";
@@ -28,8 +29,6 @@ import type {
   RiotSummoner,
 } from "./types";
 
-/** Covers the last 50 with room for a few remakes, inside the 2-minute budget. */
-const PROFILE_MATCHES = 55;
 const QUEUE_IDS = [420, 440, 450];
 
 const CHALLENGE_LEVELS = [
@@ -98,7 +97,6 @@ function closestChallenges(
 }
 
 export type DashboardOptions = {
-  matchCount?: number;
   /** Skip live game, challenges, mastery and patch notes. */
   light?: boolean;
 };
@@ -106,7 +104,7 @@ export type DashboardOptions = {
 export async function loadDashboardPayload(
   riotId: string,
   platform: string,
-  { matchCount = PROFILE_MATCHES, light = false }: DashboardOptions = {},
+  { light = false }: DashboardOptions = {},
 ): Promise<DashboardResponse> {
   assertRiotKey();
   const account = await loadAccount(riotId, platform);
@@ -133,7 +131,7 @@ export async function loadDashboardPayload(
     ),
     Promise.all(
       QUEUE_IDS.map((queue) =>
-        loadMatchIds(platform, account.puuid, queue, matchCount),
+        loadMatchIds(platform, account.puuid, queue, PROFILE_MATCHES),
       ),
     ),
     championsById(),
@@ -167,7 +165,7 @@ export async function loadDashboardPayload(
     light ? skipped : loadPatchNotes(),
   ]);
 
-  const ids = newestFirst(idLists.flat()).slice(0, matchCount);
+  const ids = newestFirst(idLists.flat()).slice(0, PROFILE_MATCHES);
   const loaded = await loadMatches(platform, ids);
   const history = loaded.values
     .map((row) => matchToHistory(row, account.puuid, platform, championIndex))
@@ -240,9 +238,10 @@ export async function loadDashboardPayload(
 }
 
 /** Partial results must not stay in the shared cache. */
+export function hasMissingMatches({ meta }: DashboardResponse): boolean {
+  return meta.matchCount < meta.requestedMatches;
+}
+
 export function isPartialDashboard(data: DashboardResponse): boolean {
-  return (
-    data.meta.matchCount < data.meta.requestedMatches ||
-    data.liveGameStatus === "unavailable"
-  );
+  return hasMissingMatches(data) || data.liveGameStatus === "unavailable";
 }

@@ -52,7 +52,7 @@ export type DashboardResponse = {
     patchVersion: string | null;
     /** Matches loaded, remakes included. */
     matchCount: number;
-    /** Matches Riot listed. Higher than `matchCount` when some failed. */
+    /** Matches Riot listed. Higher than `matchCount` when some failed, which only skips the cache. */
     requestedMatches: number;
     remakes: number;
     lastUpdatedAt: string;
